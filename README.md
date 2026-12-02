@@ -1,6 +1,6 @@
 # Claude Code — Orquestrador
 
-Configuração de orquestração para o Claude Code: regras permanentes, 15 agents especializados, 42 skills (mais 33 métodos de terceiros, acionados pelo roteador `engenharia`), 37 atalhos de comando (desenvolvimento, dados, marketing, produto, negócios, projetos, atendimento, educação, escrita, finanças pessoais, saúde e rotina, segurança, mídia, IA generativa e LGPD). É o cérebro geral do Claude: instala na pasta global e vale para qualquer projeto ou pedido, permissões, sandbox e um hook de segurança.
+Configuração de orquestração para o Claude Code: regras permanentes, 15 agents especializados, 43 skills (mais 33 métodos de terceiros, acionados pelo roteador `engenharia`), 37 atalhos de comando (desenvolvimento, dados, marketing, produto, negócios, projetos, atendimento, educação, escrita, finanças pessoais, saúde e rotina, segurança, mídia, IA generativa e LGPD). É o cérebro geral do Claude: instala na pasta global e vale para qualquer projeto ou pedido, permissões, sandbox e um hook de segurança.
 
 ```text
 CLAUDE.md                 regras permanentes e roteamento
@@ -48,6 +48,7 @@ CHANGELOG.md              o que mudou, por data
     ├── pecas-graficas/       cartaz, etiqueta, folheto e post pelo Canva, checklist de design
     ├── rh/                   CLT, PJ, estágio, vaga, entrevista sem viés, onboarding
     ├── melhorar-projeto/     diagnóstico por área e o agent ou skill indicado para cada melhoria
+    ├── revisao-ceo/          vale fazer? premissa, o que já existe, rumo de 12 meses e tamanho do escopo
     ├── banco-dados/          modelagem, migração, query segura, índices, Firestore, backup, LGPD
     ├── api-backend/          contrato HTTP, validação, autenticação e autorização, CORS, webhooks
     ├── automacao/            scripts e rotinas agendadas idempotentes, robô de navegador, planilhas
@@ -90,7 +91,7 @@ tests/                    testes do hook e dos instaladores
 | IA generativa | — | prompts-ia |
 | Segurança e privacidade | security | seguranca-digital, lgpd |
 | Mídia | — | midia |
-| Pesquisa e processo | researcher | apis-gratuitas, organizar-arquivos, discover-resources, grill-me, handoff, melhorar-projeto |
+| Pesquisa e processo | researcher | apis-gratuitas, organizar-arquivos, discover-resources, grill-me, handoff, melhorar-projeto, revisao-ceo |
 
 Documentos Word, planilhas, PDF e apresentações ficam com as skills da conta (`docx`, `xlsx`, `pdf`, `pptx`).
 

@@ -2,6 +2,10 @@
 
 O que mudou no Autonomia, por data. Para atualizar uma instalação, rode o instalador de novo (`install.sh` ou `install.ps1`). O motivo de cada adoção ou recusa está em `.claude/skills/discover-resources/decisoes.md`.
 
+## 2026-12-02
+- Skill `revisao-ceo`: revisão de dono do negócio antes de construir — premissa, o que já existe, rumo de 12 meses e modo de escopo (expandir, seletivo, manter, reduzir), sem mudar escopo sem ok. `melhorar-projeto` a chama em pedidos de rumo e prioridade. Ideia do `/plan-ceo-review` do garrytan/gstack (MIT), enxuta; o gstack em si não foi instalado (binários próprios, telemetria e filosofia de escopo máximo, contrária à regra de menor alteração).
+- `reviewer`: mapa de erros (gatilho, quem trata, o que o usuário vê, teste), passada adversarial em diff grande ou sensível com indicação do `security`, releitura de cada `arquivo:linha` antes de reportar e confiança de 1 a 10 por achado (abaixo de 5 descarta; BLOQUEIA só com 7+). Ideias do `/review` do gstack.
+
 ## 2026-11-26
 - Regra no `CLAUDE.md`: app ou site criado ou alterado é testado como o usuário usa sempre que der, sem esperar pedido (web pelo `qa-web` em celular, tablet e PC; APK no emulador do CI, quando houver). `qa-web` usa o simulador de aparelhos e testa 6 aparelhos em vez de 2 larguras.
 

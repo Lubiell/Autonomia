@@ -6,7 +6,7 @@ description: Use quando pedirem para avaliar, revisar, auditar ou melhorar um pr
 # Melhorar projeto: diagnóstico e agent indicado
 
 ## 1. Diagnóstico rápido (só leitura)
-Levante a stack real e o estado: README/CLAUDE.md, comandos de teste/build/lint, CI, `git status`. Projeto grande ou desconhecido: delegue o levantamento ao `scout`. Rode os testes e o build que o projeto já tem. Em avaliação completa, delegue em paralelo o `security` e, se houver interface, o `qa-web`, cada um com o seu escopo; o resto você confere. Confira cada área com evidência (arquivo, comando, saída), nunca por suposição:
+Levante a stack real e o estado: README/CLAUDE.md, comandos de teste/build/lint, CI, `git status`. Projeto grande ou desconhecido: delegue o levantamento ao `scout`. Rode os testes e o build que o projeto já tem. Em avaliação completa, delegue em paralelo o `security` e, se houver interface, o `qa-web`, cada um com o seu escopo; o resto você confere. Se o pedido for decidir rumo ou prioridade ("vale a pena?", "o que fazer primeiro?"), rode antes a skill `revisao-ceo`. Confira cada área com evidência (arquivo, comando, saída), nunca por suposição:
 
 | Área | Sinal de problema | Agent | Skill |
 |---|---|---|---|
@@ -21,6 +21,7 @@ Levante a stack real e o estado: README/CLAUDE.md, comandos de teste/build/lint,
 | Documentação | sem README, instalação não reproduzível, sem CHANGELOG | `docs-writer` | — |
 | Ferramentas e mercado | biblioteca desatualizada, dúvida entre serviços, lei ou preço a conferir | `researcher` | `discover-resources` |
 | Negócio | sem público definido, sem métrica de resultado, marca inconsistente | — | `produto`, `negocios`, `marca`, `conteudo`, `trafego-pago` |
+| Rumo e prioridade | pedido "vale a pena?" ou "o que priorizar?", plano grande sem premissa clara, recurso que duplica o que já existe | — | `revisao-ceo` |
 
 ## 2. Entregue
 Tabela curta, da maior para a menor prioridade (impacto × risco ÷ esforço), no máximo 7 linhas:
