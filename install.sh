@@ -105,4 +105,9 @@ else
 fi
 
 [ -d "$BACKUP" ] && echo "Backup dos arquivos substituídos: $BACKUP"
+if command -v snip >/dev/null 2>&1; then
+  echo "  ok: snip encontrado (economia de tokens ligada no hook snip.sh)"
+else
+  echo "  dica: instale o snip para economizar tokens na saída de comandos (README, Economia de tokens)"
+fi
 echo "Pronto. Remova o CLAUDE.md da raiz dos projetos que tinham cópia dele, para não carregar as regras em dobro."

@@ -48,7 +48,8 @@ try {
     Check 'existente: mantem sandbox do usuario' ($S.sandbox.enabled -eq $false)
     $Cmds = @(@($S.hooks.PreToolUse) | ForEach-Object { $_.hooks[0].command })
     Check 'existente: mantem hook do usuario' ($Cmds[0] -eq 'echo meu')
-    Check 'existente: acrescenta o guard' ($Cmds.Count -eq 2 -and $Cmds[1] -like '*/hooks/guard.sh"')
+    Check 'existente: acrescenta o guard' ($Cmds.Count -eq 3 -and $Cmds[1] -like '*/hooks/guard.sh"')
+    Check 'existente: acrescenta o snip' ($Cmds[2] -like '*/hooks/snip.sh"')
     $Ask = @($S.permissions.ask)
     Check 'existente: ask sem duplicata' ($Ask.Count -eq @($Ask | Select-Object -Unique).Count)
     Check 'existente: backup do settings' (@(Get-ChildItem $H -Directory -Filter 'backup-orquestrador-*').Count -ge 1)
@@ -61,7 +62,7 @@ try {
     [IO.File]::WriteAllText((Join-Path $HV 'settings.json'), "  `n", $Utf8)
     Run-Install $HV | Out-Null
     $SV = Read-Json (Join-Path $HV 'settings.json')
-    Check 'vazio: vira configuracao completa' ($SV.sandbox.enabled -eq $true -and @($SV.hooks.PreToolUse).Count -eq 1)
+    Check 'vazio: vira configuracao completa' ($SV.sandbox.enabled -eq $true -and @($SV.hooks.PreToolUse).Count -eq 2)
 
     # Reexecucao nao muda nada
     $Before = [IO.File]::ReadAllText($SPath, $Utf8)

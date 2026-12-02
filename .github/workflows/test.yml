@@ -31,6 +31,9 @@ jobs:
       - name: Hook
         run: |
           if [ "$RUNNER_OS" = macOS ]; then /bin/bash tests/guard.test.sh; else bash tests/guard.test.sh; fi
+      - name: Hook de economia de tokens (snip.sh)
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then /bin/bash tests/snip.test.sh; else bash tests/snip.test.sh; fi
       - name: Hook de verificação (verify-stop.sh)
         run: |
           if [ "$RUNNER_OS" = macOS ]; then /bin/bash tests/verify-stop.test.sh; else bash tests/verify-stop.test.sh; fi

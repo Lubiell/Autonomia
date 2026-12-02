@@ -12,7 +12,7 @@ Nesta fase nada é alterado: nenhum agent edita arquivo, faz commit ou instala n
 - **Escopo antes de tudo.** Com foco no argumento, só os agents daquele foco. `rapido`: só `reviewer`, `security` e `tester`, sem aparência e sem desempenho medido. Sem argumento, priorize o que mudou nos últimos 15 commits e os pontos de entrada; não varra o repositório inteiro.
 - **Mapa uma vez só.** O levantamento da etapa 1 (e o mapa do `scout`) vai no prompt de cada agent, para nenhum reinvestigar a estrutura.
 - **Agent que não se aplica não roda.** Sem interface: sem `qa-web` nem aparência. Sem deploy: sem `devops`. Projeto pequeno: sem `architect`.
-- **Modelo do tamanho da tarefa.** `scout` e `docs-writer` com `model: haiku`; os demais no modelo da definição deles. Só o CEO (você) consolida no modelo principal.
+- **Modelo do tamanho da tarefa.** Cada agent no modelo da própria definição (já escolhido por custo); não suba nenhum para um modelo maior. Só o CEO (você) consolida no modelo principal.
 - **Retorno curto, cobrado no prompt de cada agent:** no máximo 10 achados, uma linha cada, sem repetir código, diff ou log; confiança abaixo de 5 nem entra.
 - **Saída de comando resumida.** Teste, build e log: guarde o resultado (passou/falhou, contagens), a primeira linha de erro e as últimas 20 linhas; filtre com `tail`, `grep` ou modo quiet. Nunca cole log inteiro na conversa nem no prompt de um agent.
 - **Referências sob demanda.** `aparencia.md` e `desempenho.md` vão só para o agent da passada correspondente, por caminho, não pelo conteúdo.
