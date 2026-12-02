@@ -48,6 +48,7 @@ CHANGELOG.md              o que mudou, por data
     ├── pecas-graficas/       cartaz, etiqueta, folheto e post pelo Canva, checklist de design
     ├── rh/                   CLT, PJ, estágio, vaga, entrevista sem viés, onboarding
     ├── melhorar-projeto/     diagnóstico por área e o agent ou skill indicado para cada melhoria
+    ├── ceo/                  /ceo: auditoria do projeto com todos os agents, lista única priorizada
     ├── revisao-ceo/          vale fazer? premissa, o que já existe, rumo de 12 meses e tamanho do escopo
     ├── banco-dados/          modelagem, migração, query segura, índices, Firestore, backup, LGPD
     ├── api-backend/          contrato HTTP, validação, autenticação e autorização, CORS, webhooks
@@ -100,6 +101,7 @@ Rodam sozinhos: a skill `atalhos` (uma só descrição no contexto) reconhece o 
 
 | Grupo | Comandos |
 |---|---|
+| Auditar o projeto | `/ceo` — todos os agents em paralelo, só leitura; devolve ERROS, CORREÇÕES, MELHORIAS e RUMO priorizados e pergunta o que corrigir |
 | Analisar e decidir | `/advogado-do-diabo` `/conselheiro` `/cliente-dificil` `/critica-plano` `/pros-contras` `/tldr` `/pontos-chave` |
 | Escrever melhor | `/humanizar` `/enxugar` `/reescrever` `/tom` `/revisar-texto` |
 | Criar conteúdo | `/expandir` `/gancho` `/titulos` `/estrutura` `/historia` |
