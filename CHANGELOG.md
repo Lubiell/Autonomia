@@ -4,6 +4,7 @@ O que mudou no Autonomia, por data. Para atualizar uma instalação, rode o inst
 
 ## 2026-12-02
 - Skill `revisao-ceo`: revisão de dono do negócio antes de construir — premissa, o que já existe, rumo de 12 meses e modo de escopo (expandir, seletivo, manter, reduzir), sem mudar escopo sem ok. `melhorar-projeto` a chama em pedidos de rumo e prioridade. Ideia do `/plan-ceo-review` do garrytan/gstack (MIT), enxuta; o gstack em si não foi instalado (binários próprios, telemetria e filosofia de escopo máximo, contrária à regra de menor alteração).
+- `/ceo` com passada de aparência (`ceo/aparencia.md`, adaptado do unslop, CC BY 4.0) e de desempenho (`ceo/desempenho.md`, adaptado do unslop-anything, MIT), e regras de economia de tokens: escopo pelo argumento (`/ceo rapido`, `/ceo segurança`…), mapa do projeto passado a todos os agents, só os agents que se aplicam, `haiku` no `scout` e no `docs-writer`, até 10 achados por agent e saída de comando resumida.
 - Comando `/ceo`: auditoria do projeto atual com todos os agents em paralelo (reviewer, security, tester e, quando cabem, qa-web, devops, architect, docs-writer, debugger) mais a `revisao-ceo`; só lista ERROS, CORREÇÕES, MELHORIAS e RUMO, e corrige depois com ok.
 - `reviewer`: mapa de erros (gatilho, quem trata, o que o usuário vê, teste), passada adversarial em diff grande ou sensível com indicação do `security`, releitura de cada `arquivo:linha` antes de reportar e confiança de 1 a 10 por achado (abaixo de 5 descarta; BLOQUEIA só com 7+). Ideias do `/review` do gstack.
 

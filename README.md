@@ -101,7 +101,7 @@ Rodam sozinhos: a skill `atalhos` (uma só descrição no contexto) reconhece o 
 
 | Grupo | Comandos |
 |---|---|
-| Auditar o projeto | `/ceo` — todos os agents em paralelo, só leitura; devolve ERROS, CORREÇÕES, MELHORIAS e RUMO priorizados e pergunta o que corrigir |
+| Auditar o projeto | `/ceo` — todos os agents em paralelo, só leitura, com passadas de aparência e desempenho e economia de tokens (`/ceo rapido` para a versão curta); devolve ERROS, CORREÇÕES, MELHORIAS e RUMO priorizados e pergunta o que corrigir |
 | Analisar e decidir | `/advogado-do-diabo` `/conselheiro` `/cliente-dificil` `/critica-plano` `/pros-contras` `/tldr` `/pontos-chave` |
 | Escrever melhor | `/humanizar` `/enxugar` `/reescrever` `/tom` `/revisar-texto` |
 | Criar conteúdo | `/expandir` `/gancho` `/titulos` `/estrutura` `/historia` |
