@@ -48,6 +48,10 @@ for seg in $rest; do
   # shellcheck disable=SC2086 # normaliza espaços
   set -- $seg
   seg="$*"
+  # Flags de teste que gravam arquivo, executam outro programa ou carregam plugin: não mexe.
+  for a in "$@"; do
+    case "$a" in -exec | -exec=* | -o | -o=* | -p | -p* | --basetemp* | -*profile* | -toolexec*) exit 0 ;; esac
+  done
   [ -z "$seg" ] && continue
   if printf '%s' "$seg" | grep -Eqx "cd $A" ||
     printf '%s' "$seg" | grep -Eqx "git status( (-s|-b|-sb|--short|--branch|--porcelain|$A))*" ||
@@ -55,7 +59,7 @@ for seg in $rest; do
     printf '%s' "$seg" | grep -Eqx "ls( (-[alhtrRS1AdF]+|$A))*" ||
     printf '%s' "$seg" | grep -Eqx "(head|tail)( (-n [0-9]+|-[0-9]+|$A))*" ||
     printf '%s' "$seg" | grep -Eqx "wc( (-[lwc]+|$A))*" ||
-    printf '%s' "$seg" | grep -Eqx "(pytest|python3? -m pytest|go test|cargo test|npm test|yarn test|pnpm test|npx jest|npx vitest run|\./gradlew (test|check)[A-Za-z]*|bash tests/[A-Za-z0-9_-]+(\.test)?\.sh)( $T)*"; then
+    printf '%s' "$seg" | grep -Eqx "(pytest|python3? -m pytest|go test|cargo test|npm test|yarn test|pnpm test|\./gradlew (test|check)[A-Za-z]*|bash tests/[A-Za-z0-9_-]+(\.test)?\.sh)( $T)*"; then
     ok=1
   else
     exit 0
