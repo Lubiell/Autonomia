@@ -1,6 +1,6 @@
 # Claude Code — Orquestrador
 
-Configuração de orquestração para o Claude Code: regras permanentes, 15 agents especializados, 42 skills (mais 33 métodos de terceiros, acionados pelo roteador `engenharia`), 37 atalhos de comando (desenvolvimento, dados, marketing, produto, negócios, projetos, atendimento, educação, escrita, finanças pessoais, saúde e rotina, segurança, mídia, IA generativa e LGPD). É o cérebro geral do Claude: instala na pasta global e vale para qualquer projeto ou pedido, permissões, sandbox e um hook de segurança.
+Configuração de orquestração para o Claude Code: regras permanentes, 15 agents especializados, 43 skills (mais 33 métodos de terceiros, acionados pelo roteador `engenharia`), 37 atalhos de comando (desenvolvimento, dados, marketing, produto, negócios, projetos, atendimento, educação, escrita, finanças pessoais, saúde e rotina, segurança, mídia, IA generativa e LGPD). É o cérebro geral do Claude: instala na pasta global e vale para qualquer projeto ou pedido, permissões, sandbox e um hook de segurança.
 
 ```text
 CLAUDE.md                 regras permanentes e roteamento
@@ -11,6 +11,7 @@ CHANGELOG.md              o que mudou, por data
 ├── settings.json         bloqueios reais (deny/ask), sandbox e hook; não dependem do modelo
 ├── hooks/
 │   ├── guard.sh          bloqueia comando destrutivo, segredo em commit, SQL sem WHERE
+│   ├── snip.sh           resume a saída de comandos de leitura e teste pelo snip, se instalado
 │   └── verify-stop.sh    roda os testes antes de encerrar, se o código mudou
 ├── agents/
 │   ├── architect.md      planeja, somente leitura (opus)
@@ -48,6 +49,8 @@ CHANGELOG.md              o que mudou, por data
     ├── pecas-graficas/       cartaz, etiqueta, folheto e post pelo Canva, checklist de design
     ├── rh/                   CLT, PJ, estágio, vaga, entrevista sem viés, onboarding
     ├── melhorar-projeto/     diagnóstico por área e o agent ou skill indicado para cada melhoria
+    ├── ceo/                  /ceo: auditoria do projeto com todos os agents, lista única priorizada
+    ├── revisao-ceo/          vale fazer? premissa, o que já existe, rumo de 12 meses e tamanho do escopo
     ├── banco-dados/          modelagem, migração, query segura, índices, Firestore, backup, LGPD
     ├── api-backend/          contrato HTTP, validação, autenticação e autorização, CORS, webhooks
     ├── automacao/            scripts e rotinas agendadas idempotentes, robô de navegador, planilhas
@@ -90,7 +93,7 @@ tests/                    testes do hook e dos instaladores
 | IA generativa | — | prompts-ia |
 | Segurança e privacidade | security | seguranca-digital, lgpd |
 | Mídia | — | midia |
-| Pesquisa e processo | researcher | apis-gratuitas, organizar-arquivos, discover-resources, grill-me, handoff, melhorar-projeto |
+| Pesquisa e processo | researcher | apis-gratuitas, organizar-arquivos, discover-resources, grill-me, handoff, melhorar-projeto, revisao-ceo |
 
 Documentos Word, planilhas, PDF e apresentações ficam com as skills da conta (`docx`, `xlsx`, `pdf`, `pptx`).
 
@@ -99,6 +102,7 @@ Rodam sozinhos: a skill `atalhos` (uma só descrição no contexto) reconhece o 
 
 | Grupo | Comandos |
 |---|---|
+| Auditar o projeto | `/ceo` — todos os agents em paralelo, só leitura, com passadas de aparência e desempenho e economia de tokens (`/ceo rapido` para a versão curta); devolve ERROS, CORREÇÕES, MELHORIAS e RUMO priorizados e pergunta o que corrigir |
 | Analisar e decidir | `/advogado-do-diabo` `/conselheiro` `/cliente-dificil` `/critica-plano` `/pros-contras` `/tldr` `/pontos-chave` |
 | Escrever melhor | `/humanizar` `/enxugar` `/reescrever` `/tom` `/revisar-texto` |
 | Criar conteúdo | `/expandir` `/gancho` `/titulos` `/estrutura` `/historia` |
@@ -174,6 +178,8 @@ Sai um `dist/<skill>.zip` por skill, com a pasta da skill no topo, como o claude
 - A `description` dos agents decide quando o Claude delega. Cada subagent começa do zero e relê contexto, então architect e reviewer só disparam em mudança não trivial.
 - Modelo por custo: `haiku` para execução (tester, devops), `sonnet` onde a qualidade pesa (scout, developer, debugger, reviewer, security, data-analyst, qa-web, docs-writer, researcher) e `opus` só no architect, que é raro.
 - O `scout` localiza código e devolve só `arquivo:linha`, para a sessão principal ler apenas os trechos certos. Ele roda com `omitClaudeMd: true` (Claude Code v2.1.271+), sem carregar o `CLAUDE.md`.
+- **Saída de comando resumida — hook `snip.sh`** (PreToolUse em Bash): com o [snip](https://github.com/edouard-claude/snip) (MIT) instalado, uma lista curta de comandos de leitura e de teste (`git status`, `git log`, `ls`, `head`, `tail`, `wc`, `pytest`, `npm test`, `cargo test`, `go test`, `./gradlew test…`, `bash tests/*.sh`), conferidos do começo ao fim, passam por ele e chegam ao Claude resumidos (ex.: `git status` de 313 para 52 bytes); erro, teste que falhou e código de saída continuam completos. Ficam de fora, de propósito: `git diff`/`git show`/`-p` (o snip os troca por um resumo sem conteúdo, e a revisão precisa do diff), qualquer comando fora da lista (o snip liberaria `git push` e `curl` sem perguntar, passando por cima do `ask`), `&` solto, `$`, aspas, parênteses, redireção, `npx` (pode baixar pacote) e flags de teste que gravam ou executam (`-exec`, `-o`, `-p`, `--basetemp`, profile). Os testes executam código do projeto e, com o snip, rodam sem pedir permissão, como o `verify-stop.sh` já faz. Sem o snip instalado, o hook não faz nada. Desligar: `AUTONOMIA_SNIP=off`. Teste: `bash tests/snip.test.sh`.
+  - **Instalar** (versão fixada; com Go 1.25+): `go install github.com/edouard-claude/snip/cmd/snip@v0.27.0` e deixe a pasta `$(go env GOPATH)/bin` no `PATH` (ou use `GOBIN=/usr/local/bin`). Windows: o mesmo comando no PowerShell ou o zip `windows_amd64` da [página de versões](https://github.com/edouard-claude/snip/releases/tag/v0.27.0). Termux (Android): `pkg install golang` e o mesmo `go install`; [Provável] funciona (o snip não usa C), não testado num aparelho. Não rode `snip init`: o hook do Autonomia já chama o snip com o filtro de segurança acima.
 - `settings.json` nega leitura de `node_modules`, `.venv`, `venv`, `__pycache__` e `coverage` para o Claude não carregar arquivos gerados no contexto.
 - **Medir antes de acrescentar:** `/skill-doctor` (nativo, Claude Code v2.1.252+) mostra o custo de contexto de cada skill, quantas vezes foi usada nos últimos 7 dias e quais nunca dispararam. Rode no seu PC depois de algumas semanas de uso: skill que nunca dispara vira atalho (`disable-model-invocation: true`) ou sai. Em 2026-10-07 cada skill automática custava ~50–160 tokens por turno e os atalhos, zero.
 - `claude plugin validate ~/.claude/skills` confere o frontmatter de todas as skills instaladas.
@@ -233,6 +239,7 @@ Os tokens dão acesso só ao necessário; não cole em chat nem em arquivo do re
 ```bash
 bash tests/guard.test.sh      # hook
 bash tests/verify-stop.test.sh  # hook Stop (testes antes de encerrar)
+bash tests/snip.test.sh         # hook snip.sh (só leitura e teste passam pelo snip)
 bash tests/install.test.sh    # install.sh, em pastas temporárias
 bash tests/skills.test.sh     # cabeçalho de skills e agents (name igual à pasta, description presente e até 450 caracteres)
 bash tests/package.test.sh    # package.sh: um zip por skill, pasta no topo, com zip e com python

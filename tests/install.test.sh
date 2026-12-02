@@ -50,7 +50,7 @@ for mode in $modes; do
   S="$H/settings.json"
   assert "[$mode] existente: mantém model e allow" '.model == "x" and .permissions.allow == ["Bash(ls:*)"]' "$S"
   assert "[$mode] existente: mantém sandbox do usuário" '.sandbox == {"enabled": false}' "$S"
-  assert "[$mode] existente: mantém hook do usuário e acrescenta o guard" '[.hooks.PreToolUse[].hooks[0].command] | (.[0] == "echo meu") and (.[1] | endswith("/hooks/guard.sh\""))' "$S"
+  assert "[$mode] existente: mantém hook do usuário e acrescenta o guard" '[.hooks.PreToolUse[].hooks[0].command] | (.[0] == "echo meu") and (.[1] | endswith("/hooks/guard.sh\"")) and (.[2] | endswith("/hooks/snip.sh\""))' "$S"
   assert "[$mode] existente: ask sem duplicata" '.permissions.ask | (length == (unique | length))' "$S"
   ls "$H"/backup-orquestrador-*/settings.json >/dev/null 2>&1 && ok || ko "[$mode] existente: backup do settings"
 
@@ -58,12 +58,12 @@ for mode in $modes; do
   HV="$TMP/$mode-vazio"
   mkdir -p "$HV" && printf '  \n' > "$HV/settings.json"
   run "$HV" >/dev/null 2>&1 || ko "[$mode] install.sh falhou (settings vazio)"
-  assert "[$mode] vazio: vira configuração completa" '.sandbox.enabled == true and (.hooks.PreToolUse | length) == 1' "$HV/settings.json"
+  assert "[$mode] vazio: vira configuração completa" '.sandbox.enabled == true and (.hooks.PreToolUse | length) == 2 and ([.hooks.PreToolUse[].hooks[].command] | any(test("guard.sh")) and any(test("snip.sh")))' "$HV/settings.json"
 
   # AUTONOMIA_SEM_SANDBOX=1: instala tudo, menos o sandbox
   HN="$TMP/$mode-nuvem"
   AUTONOMIA_SEM_SANDBOX=1 run "$HN" >/dev/null || ko "[$mode] install.sh falhou (sem sandbox)"
-  assert "[$mode] sem sandbox: não liga o sandbox" '.sandbox == null and (.hooks.PreToolUse | length) == 1 and (.permissions.deny | length) > 0' "$HN/settings.json"
+  assert "[$mode] sem sandbox: não liga o sandbox" '.sandbox == null and (.hooks.PreToolUse | length) == 2 and ([.hooks.PreToolUse[].hooks[].command] | any(test("guard.sh")) and any(test("snip.sh"))) and (.permissions.deny | length) > 0' "$HN/settings.json"
 
   # Reexecução não muda nada
   cp "$S" "$TMP/antes.json"

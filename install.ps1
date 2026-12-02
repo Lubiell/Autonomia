@@ -94,4 +94,6 @@ if ($IsNew) {
 }
 
 if (Test-Path -LiteralPath $Backup) { Write-Host "Backup dos arquivos substituídos: $Backup" }
+if (Get-Command snip -ErrorAction SilentlyContinue) { Write-Host "  ok: snip encontrado (economia de tokens ligada no hook snip.sh)" }
+else { Write-Host "  dica: instale o snip para economizar tokens na saída de comandos (README, Economia de tokens)" }
 Write-Host "Pronto. Remova o CLAUDE.md da raiz dos projetos que tinham cópia dele, para não carregar as regras em dobro."
