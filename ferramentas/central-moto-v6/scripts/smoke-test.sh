@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Teste de fumaça da Central V6 num Android de verdade ou emulador, via adb.
+# Instala o APK, abre as telas, liga o Modo viagem e confere que nada travou.
+# Uso: scripts/smoke-test.sh [caminho-do-apk] [pasta-de-saida]
+# Não testa o intercomunicador: isso só no capacete (ver docs/TESTE-NO-CAPACETE.md).
+set -euo pipefail
+
+APK="${1:-app/build/outputs/apk/debug/app-debug.apk}"
+OUT="${2:-build/smoke}"
+PKG=app.centralv6
+mkdir -p "$OUT"
+
+fail() { echo "FALHOU: $*" >&2; adb logcat -d > "$OUT/logcat.txt" || true; exit 1; }
+shot() { adb exec-out screencap -p > "$OUT/$1.png"; echo "tela salva: $OUT/$1.png"; }
+alive() { adb shell pidof "$PKG" >/dev/null 2>&1; }
+
+# Toca no primeiro elemento da tela que case com o filtro (atributo do uiautomator).
+tap_first() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null
+  adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null
+  local b
+  b=$(grep -o "<node[^>]*$1[^>]*>" "$OUT/ui.xml" | head -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ') || true
+  [ -n "$b" ] || fail "elemento não achado na tela: $1"
+  # shellcheck disable=SC2086
+  set -- $b
+  adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
+}
+
+echo "== instala (com permissões concedidas)"
+adb install -r -g "$APK" >/dev/null
+adb logcat -c
+
+echo "== abre a tela inicial"
+adb shell am start -W -n "$PKG/.ui.MainActivity" >/dev/null
+sleep 5
+alive || fail "o app fechou ao abrir"
+shot 01-inicio
+adb shell input swipe 500 1600 500 400 300; sleep 1; shot 02-rolagem-1
+adb shell input swipe 500 1600 500 400 300; sleep 1; shot 03-rolagem-2
+adb shell input swipe 500 1600 500 400 300; sleep 1; shot 04-rolagem-3
+
+echo "== o botão do capacete (VOICE_COMMAND) chega na Central V6?"
+adb shell cmd package query-activities -a android.intent.action.VOICE_COMMAND | grep -q "$PKG" \
+  || fail "VoiceCommandActivity não aparece como opção de comando de voz"
+adb shell am start -W -a android.intent.action.VOICE_COMMAND -n "$PKG/.voice.VoiceCommandActivity" >/dev/null
+sleep 3
+shot 05-assistente
+sleep 20  # sem fala, o assistente responde e fecha sozinho
+
+echo "== liga o Modo viagem pela chave da tela"
+adb shell am start -W -n "$PKG/.ui.MainActivity" >/dev/null
+sleep 2
+adb shell input swipe 500 400 500 1800 200; sleep 1   # volta ao topo
+tap_first 'checkable="true"'
+sleep 4
+adb shell dumpsys activity services "$PKG" | grep -q "RideService" || fail "Modo viagem não iniciou o serviço"
+adb shell dumpsys activity services "$PKG" | grep -q "isForeground=true" || fail "serviço do Modo viagem não está em primeiro plano"
+shot 06-modo-viagem
+alive || fail "o app fechou ao ligar o Modo viagem"
+
+echo "== erros fatais no log?"
+adb logcat -d > "$OUT/logcat.txt"
+if grep -E "FATAL EXCEPTION|ANR in $PKG" -A 12 "$OUT/logcat.txt" | grep -q "$PKG"; then
+  grep -E "FATAL EXCEPTION" -A 20 "$OUT/logcat.txt" | head -40
+  fail "travamento no log"
+fi
+grep "CentralV6" "$OUT/logcat.txt" > "$OUT/eventos-do-app.txt" || true
+echo "OK: telas abriram, assistente e Modo viagem rodaram sem travar"

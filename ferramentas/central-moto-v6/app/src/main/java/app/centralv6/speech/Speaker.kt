@@ -1,0 +1,90 @@
+package app.centralv6.speech
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import app.centralv6.core.EventLog
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Fala em português pelo intercomunicador (TTS do Android).
+ * Abaixa a música enquanto fala (foco de áudio "duck") e devolve o volume ao terminar.
+ */
+class Speaker(context: Context) : TextToSpeech.OnInitListener {
+    /** MEDIA: sai pelo canal de música (A2DP). CALL: sai pelo canal de voz (SCO), usado durante o assistente. */
+    enum class Route { MEDIA, CALL }
+
+    private val audio = context.getSystemService(AudioManager::class.java)
+    private val tts = TextToSpeech(context.applicationContext, this)
+    private var ready = false
+    private val pending = mutableListOf<Pair<String, Route>>()
+    private val waiters = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
+    private val counter = AtomicInteger()
+    private val active = AtomicInteger()
+    private var focusRequest: AudioFocusRequest? = null
+
+    override fun onInit(status: Int) {
+        if (status != TextToSpeech.SUCCESS) {
+            EventLog.add("Erro: voz do Android (TTS) não iniciou")
+            return
+        }
+        val r = tts.setLanguage(Locale.forLanguageTag("pt-BR"))
+        if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
+            EventLog.add("Aviso: voz em português não instalada no Android (Configurações > Saída de texto para fala)")
+        }
+        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(id: String) {}
+            override fun onDone(id: String) = finished(id)
+            @Suppress("OVERRIDE_DEPRECATION") override fun onError(id: String) { finished(id) }
+            override fun onError(id: String, errorCode: Int) = finished(id)
+        })
+        ready = true
+        pending.toList().forEach { (t, route) -> speak(t, route) }
+        pending.clear()
+    }
+
+    fun speak(text: String, route: Route = Route.MEDIA): String? {
+        if (!ready) { pending += text to route; return null }
+        val id = "u${counter.incrementAndGet()}"
+        val usage = if (route == Route.CALL) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE
+        val attrs = AudioAttributes.Builder().setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+        tts.setAudioAttributes(attrs)
+        if (active.getAndIncrement() == 0) requestFocus(attrs)
+        tts.speak(text, TextToSpeech.QUEUE_ADD, null, id)
+        return id
+    }
+
+    /** Fala e espera terminar (no máximo 20 s), para depois abrir o microfone. */
+    suspend fun speakAndWait(text: String, route: Route = Route.MEDIA) {
+        val id = speak(text, route) ?: return
+        val d = CompletableDeferred<Unit>()
+        waiters[id] = d
+        withTimeoutOrNull(20_000) { d.await() }
+        waiters.remove(id)
+    }
+
+    fun stop() { tts.stop(); active.set(0); abandonFocus() }
+
+    private fun finished(id: String) {
+        waiters.remove(id)?.complete(Unit)
+        if (active.decrementAndGet() <= 0) { active.set(0); abandonFocus() }
+    }
+
+    private fun requestFocus(attrs: AudioAttributes) {
+        val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attrs).build()
+        focusRequest = req
+        audio.requestAudioFocus(req)
+    }
+
+    private fun abandonFocus() {
+        focusRequest?.let { audio.abandonAudioFocusRequest(it) }
+        focusRequest = null
+    }
+}

@@ -1,0 +1,100 @@
+package app.centralv6.voice
+
+import android.content.Context
+import android.os.BatteryManager
+import app.centralv6.calls.CallManager
+import app.centralv6.calls.Contact
+import app.centralv6.calls.MatchResult
+import app.centralv6.central
+import app.centralv6.core.EventLog
+import app.centralv6.core.Permissions
+import app.centralv6.core.Text
+import android.Manifest
+
+/** O que o assistente faz depois de agir. */
+sealed interface Outcome {
+    /** Responde em voz (null = a ação já se faz ouvir, ex.: próxima música). */
+    data class Say(val text: String?) : Outcome
+    /** Pede "sim" antes de ligar. */
+    data class ConfirmCall(val contact: Contact) : Outcome
+}
+
+/** Executa um [Command]. Recebe a tela aberta porque abrir discador/app de música exige primeiro plano. */
+class CommandExecutor(private val activity: Context) {
+    private val app = activity.central
+
+    fun execute(cmd: Command): Outcome {
+        EventLog.add("Comando: $cmd")
+        val media = app.media
+        val calls = app.calls
+        return when (cmd) {
+            Command.Play -> { media.play(); Outcome.Say(null) }
+            Command.Pause -> { media.pause(); Outcome.Say(null) }
+            Command.Next -> { media.next(); Outcome.Say(null) }
+            Command.Previous -> { media.previous(); Outcome.Say(null) }
+            Command.VolumeUp -> { repeat(2) { media.volumeUp() }; Outcome.Say("Volume aumentado") }
+            Command.VolumeDown -> { repeat(2) { media.volumeDown() }; Outcome.Say("Volume diminuído") }
+            Command.NowPlaying -> {
+                val n = media.now.value
+                Outcome.Say(when {
+                    !n.access -> "Para saber a música, libere o acesso a notificações da Central V6."
+                    n.title == null -> "Nenhuma música identificada agora."
+                    else -> "Tocando ${n.title}${n.artist?.let { ", de $it" } ?: ""}${n.app?.let { ", no $it" } ?: ""}."
+                })
+            }
+            is Command.PlaySearch -> playSearch(cmd)
+            is Command.Call -> callTarget(cmd.target)
+            Command.Redial -> {
+                val number = calls.lastDialedNumber()
+                    ?: return Outcome.Say(if (Permissions.granted(app, Manifest.permission.READ_CALL_LOG)) "Não encontrei o último número discado." else "Preciso da permissão de registro de chamadas.")
+                Outcome.ConfirmCall(Contact(calls.nameFor(number) ?: Text.spellPhoneNumber(number), number))
+            }
+            Command.Answer -> Outcome.Say(when {
+                calls.status.value.phase != CallManager.Phase.RINGING -> "Nenhuma ligação tocando."
+                calls.answer() -> null
+                else -> "Não consegui atender. Confira a permissão de chamadas."
+            })
+            Command.Reject, Command.HangUp -> Outcome.Say(when {
+                calls.status.value.phase == CallManager.Phase.IDLE -> "Nenhuma ligação ativa."
+                calls.endCall() -> null
+                else -> "Não consegui encerrar a ligação."
+            })
+            Command.WhoIsCalling -> {
+                val s = calls.status.value
+                Outcome.Say(if (s.phase != CallManager.Phase.RINGING) "Ninguém está ligando agora."
+                else "Ligação de ${s.name ?: s.number?.let(Text::spellPhoneNumber) ?: "número desconhecido"}.")
+            }
+            Command.Battery -> {
+                val bm = app.getSystemService(BatteryManager::class.java)
+                val pct = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                Outcome.Say("Bateria do celular em $pct por cento${if (bm.isCharging) ", carregando" else ""}.")
+            }
+            Command.Cancel -> Outcome.Say("Cancelado.")
+            is Command.Unknown -> Outcome.Say("Não entendi. Nada foi feito.")
+        }
+    }
+
+    private fun playSearch(cmd: Command.PlaySearch): Outcome {
+        val s = app.settings.current
+        val query = cmd.query ?: s.favoritePlaylist.ifBlank { null }
+        if (query == null) {
+            app.media.play()
+            return Outcome.Say("Nenhuma playlist favorita configurada. Retomando a música.")
+        }
+        val ok = app.media.playFromSearch(activity, query, cmd.playlist, s.musicPackage)
+        return Outcome.Say(if (ok) null else "Não consegui abrir o aplicativo de música.")
+    }
+
+    private fun callTarget(target: String): Outcome {
+        if (!Permissions.granted(app, Manifest.permission.READ_CONTACTS) && app.settings.current.favorites.isEmpty()) {
+            return Outcome.Say("Preciso da permissão de contatos para ligar pelo nome.")
+        }
+        return when (val m = app.calls.match(target)) {
+            is MatchResult.Single -> Outcome.ConfirmCall(m.contact)
+            is MatchResult.Ambiguous -> Outcome.Say("Encontrei ${m.options.joinToString(" e ") { it.name }}. Repita com o nome completo.")
+            MatchResult.None -> Outcome.Say("Não encontrei $target nos contatos.")
+        }
+    }
+
+    fun placeCall(contact: Contact): Boolean = app.calls.call(activity, contact.number)
+}

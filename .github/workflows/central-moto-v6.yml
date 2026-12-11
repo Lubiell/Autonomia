@@ -1,0 +1,75 @@
+name: central-moto-v6
+
+# App Android da Central V6 (ferramentas/central-moto-v6): testes, lint, APK e
+# teste de fumaça num emulador Android. Só roda quando o app muda.
+on:
+  push:
+    branches: [main]
+    paths: ['ferramentas/central-moto-v6/**', '.github/workflows/central-moto-v6.yml']
+  pull_request:
+    paths: ['ferramentas/central-moto-v6/**', '.github/workflows/central-moto-v6.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: ferramentas/central-moto-v6
+
+jobs:
+  build:
+    name: testes, lint e APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Lint do script de teste (shellcheck)
+        run: shellcheck -S warning scripts/smoke-test.sh
+      - name: Testes unitários, lint Android e APK
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: central-v6-apk
+          path: ferramentas/central-moto-v6/app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: relatorios
+          path: |
+            ferramentas/central-moto-v6/app/build/reports/
+            ferramentas/central-moto-v6/app/build/test-results/
+
+  emulador:
+    name: teste de fumaça no emulador (Android 14)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Libera KVM para o emulador
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Monta o APK
+        run: ./gradlew --no-daemon assembleDebug
+      - name: Instala e liga o emulador (ferramentas oficiais do Android SDK)
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$SDKM/sdkmanager" --licenses > /dev/null || true
+          "$SDKM/sdkmanager" "emulator" "platform-tools" "system-images;android-34;google_apis;x86_64" > /dev/null
+          echo no | "$SDKM/avdmanager" create avd -n ci -k "system-images;android-34;google_apis;x86_64" -d pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd ci -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect -camera-back none > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          adb wait-for-device
+          timeout 600 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = "1" ]; do sleep 5; done'
+          for k in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $k 0; done
+          adb shell input keyevent 82
+      - name: Teste de fumaça
+        run: PATH="$ANDROID_HOME/platform-tools:$PATH" scripts/smoke-test.sh app/build/outputs/apk/debug/app-debug.apk build/smoke
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: telas-do-emulador
+          path: ferramentas/central-moto-v6/build/smoke/

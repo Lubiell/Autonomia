@@ -1,0 +1,93 @@
+package app.centralv6.calls
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.CallLog
+import android.provider.ContactsContract
+import android.telecom.TelecomManager
+import app.centralv6.core.EventLog
+import app.centralv6.core.Permissions
+import app.centralv6.core.Settings
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * Chamadas pelo Telecom do Android. O app não substitui o discador:
+ * atende/encerra pelas APIs públicas e liga abrindo o discador padrão já discando.
+ */
+class CallManager(private val context: Context, private val settings: Settings) {
+    enum class Phase { IDLE, RINGING, IN_CALL }
+    data class Status(val phase: Phase = Phase.IDLE, val number: String? = null, val name: String? = null)
+
+    private val telecom = context.getSystemService(TelecomManager::class.java)
+    private val _status = MutableStateFlow(Status())
+    val status: StateFlow<Status> = _status
+
+    /** Recusada por comando nosso: não anunciar como "chamada perdida". */
+    @Volatile var rejectedByUser = false
+
+    fun setStatus(s: Status) { _status.value = s }
+
+    @SuppressLint("MissingPermission")
+    @Suppress("DEPRECATION") // obsoleto desde o Android 10, mas sem substituto para apps que não são o discador.
+    fun answer(): Boolean {
+        if (!Permissions.granted(context, Manifest.permission.ANSWER_PHONE_CALLS)) return false
+        return runCatching { telecom.acceptRingingCall(); true }.getOrDefault(false)
+    }
+
+    /** Recusa (tocando) ou encerra (em andamento). Android 9+. */
+    @SuppressLint("MissingPermission")
+    @Suppress("DEPRECATION") // endCall está marcado como obsoleto, mas segue sendo a única API pública para apps comuns.
+    fun endCall(): Boolean {
+        if (Build.VERSION.SDK_INT < 28 || !Permissions.granted(context, Manifest.permission.ANSWER_PHONE_CALLS)) return false
+        if (_status.value.phase == Phase.RINGING) rejectedByUser = true
+        return runCatching { telecom.endCall() }.getOrDefault(false)
+    }
+
+    /** Liga já discando. Chamar só de uma tela aberta (o Android bloqueia a partir do fundo). */
+    fun call(activity: Context, number: String): Boolean {
+        if (!Permissions.granted(context, Manifest.permission.CALL_PHONE)) return false
+        val i = Intent(Intent.ACTION_CALL, Uri.fromParts("tel", number, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return runCatching { activity.startActivity(i) }
+            .onFailure { EventLog.add("Falha ao ligar: ${it.message}") }.isSuccess
+    }
+
+    fun lastDialedNumber(): String? {
+        if (!Permissions.granted(context, Manifest.permission.READ_CALL_LOG)) return null
+        return runCatching { CallLog.Calls.getLastOutgoingCall(context) }.getOrNull()?.ifBlank { null }
+    }
+
+    /** Agenda inteira (nome + número). Lida a cada comando: agenda pequena, custo baixo. */
+    fun loadContacts(): List<Contact> {
+        if (!Permissions.granted(context, Manifest.permission.READ_CONTACTS)) return emptyList()
+        val out = mutableListOf<Contact>()
+        val proj = arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER)
+        runCatching {
+            context.contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, proj, null, null, null)?.use { c ->
+                while (c.moveToNext()) {
+                    val name = c.getString(0) ?: continue
+                    val num = c.getString(1) ?: continue
+                    out += Contact(name, num)
+                }
+            }
+        }.onFailure { EventLog.add("Erro ao ler contatos: ${it.message}") }
+        return out
+    }
+
+    fun match(spoken: String): MatchResult = ContactMatcher.match(spoken, settings.current.favorites, loadContacts())
+
+    /** Nome do contato para um número (anúncio de quem liga). */
+    fun nameFor(number: String?): String? {
+        if (number.isNullOrBlank() || !Permissions.granted(context, Manifest.permission.READ_CONTACTS)) return null
+        val uri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
+        return runCatching {
+            context.contentResolver.query(uri, arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        }.getOrNull()
+    }
+}

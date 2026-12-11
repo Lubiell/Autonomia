@@ -1,0 +1,340 @@
+package app.centralv6.ui
+
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.provider.Settings as AndroidSettings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import app.centralv6.calls.Contact
+import app.centralv6.central
+import app.centralv6.core.EventLog
+import app.centralv6.core.Permissions
+import app.centralv6.service.RideService
+import app.centralv6.voice.VoiceCommandActivity
+import kotlinx.coroutines.flow.MutableStateFlow
+
+@Composable
+fun Dashboard(
+    resumeTick: Int,
+    pickedContact: MutableStateFlow<Contact?>,
+    onRequestPermissions: (Array<String>) -> Unit,
+    onPickContact: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val app = ctx.central
+    val headset by app.headset.state.collectAsState()
+    val now by app.media.now.collectAsState()
+    val settings by app.settings.values.collectAsState()
+    val riding by RideService.running.collectAsState()
+    val log by EventLog.entries.collectAsState()
+    val battery = rememberBattery(ctx)
+    val missing = remember(resumeTick) { Permissions.missing(ctx) }
+    val notifAccess = remember(resumeTick) { Permissions.notificationAccess(ctx) }
+    val picked by pickedContact.collectAsState()
+
+    LazyColumn(
+        Modifier.fillMaxSize().background(Palette.bg).padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Central V6", color = Palette.text, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("Modo viagem", color = Palette.muted, fontSize = 16.sp)
+                Spacer(Modifier.size(8.dp))
+                Switch(checked = riding, onCheckedChange = { on ->
+                    if (on) {
+                        if (!Permissions.bluetoothAllowed(ctx)) EventLog.add("Conceda a permissão de Bluetooth antes do Modo viagem")
+                        else RideService.start(ctx)
+                    } else RideService.stop(ctx)
+                })
+            }
+        }
+
+        // Status
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatusTile(
+                    "Intercomunicador",
+                    headset.hfpDevice ?: headset.a2dpDevice ?: if (!headset.permission) "sem permissão" else "desconectado",
+                    headset.connected,
+                    detail = listOfNotNull(
+                        if (headset.hfpDevice != null) "chamadas" else null,
+                        if (headset.a2dpDevice != null) "música" else null,
+                        if (headset.micOpen) "mic aberto" else null,
+                    ).joinToString(" · ").ifEmpty { null },
+                )
+                StatusTile("Bluetooth", if (headset.bluetoothOn) "ligado" else "desligado", headset.bluetoothOn)
+                StatusTile("Bateria", "${battery.first}%", battery.first > 20 || battery.second, detail = if (battery.second) "carregando" else null)
+            }
+        }
+
+        // Assistente
+        item {
+            WideButton("🎙  Assistente de voz", Palette.accent, Color.Black, height = 96) {
+                ctx.startActivity(Intent(ctx, VoiceCommandActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+
+        // Música
+        item {
+            Card {
+                Text("Música", color = Palette.muted, fontSize = 14.sp)
+                Text(
+                    when {
+                        !now.access -> "Libere o acesso a notificações para ver a música"
+                        now.title == null -> "Nada tocando"
+                        else -> now.title!!
+                    },
+                    color = Palette.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Text(listOfNotNull(now.artist, now.app).joinToString(" · "), color = Palette.muted, fontSize = 16.sp, maxLines = 1)
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BigButton("⏮", Palette.cardHigh, Palette.text) { app.media.previous() }
+                    BigButton(if (now.playing) "⏸" else "▶", Palette.accent, Color.Black) { app.media.togglePlay() }
+                    BigButton("⏭", Palette.cardHigh, Palette.text) { app.media.next() }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BigButton("Vol −", Palette.cardHigh, Palette.text, height = 64) { app.media.volumeDown() }
+                    BigButton("Vol +", Palette.cardHigh, Palette.text, height = 64) { app.media.volumeUp() }
+                }
+            }
+        }
+
+        // Chamadas
+        item {
+            Card {
+                Text("Chamadas", color = Palette.muted, fontSize = 14.sp)
+                Spacer(Modifier.height(8.dp))
+                settings.favorites.chunked(2).forEach { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        pair.forEach { f ->
+                            BigButton("📞 ${f.alias ?: f.name}", Palette.cardHigh, Palette.text, height = 64) {
+                                app.calls.call(ctx, f.number)
+                            }
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BigButton("↻ Rediscar", Palette.cardHigh, Palette.text, height = 64) {
+                        app.calls.lastDialedNumber()?.let { app.calls.call(ctx, it) } ?: EventLog.add("Sem último número (ou sem permissão)")
+                    }
+                    BigButton("+ Favorito", Palette.cardHigh, Palette.text, height = 64) { onPickContact() }
+                }
+                if (settings.favorites.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    settings.favorites.forEach { f ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("${f.alias?.let { "\"$it\" → " } ?: ""}${f.name}", color = Palette.muted, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { app.settings.update { v -> v.copy(favorites = v.favorites - f) } }) { Text("remover", color = Palette.bad) }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Navegação: honesto sobre o que ainda não existe.
+        item {
+            Card {
+                Text("Navegação GPS", color = Palette.muted, fontSize = 14.sp)
+                Text("Etapa 6 — ainda não implementada. Use o Google Maps ou o Waze normalmente; as instruções deles já saem no capacete.", color = Palette.text, fontSize = 16.sp)
+            }
+        }
+
+        // Permissões e configuração do botão
+        item {
+            Card {
+                Text("Configuração", color = Palette.muted, fontSize = 14.sp)
+                if (missing.isEmpty()) Text("Permissões: todas concedidas ✔", color = Palette.ok, fontSize = 16.sp)
+                else {
+                    missing.forEach { Text("• ${it.why}", color = Palette.text, fontSize = 15.sp) }
+                    Spacer(Modifier.height(8.dp))
+                    WideButton("Conceder permissões", Palette.accent, Color.Black, height = 56) {
+                        onRequestPermissions(missing.map { it.permission }.toTypedArray())
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                if (!notifAccess) {
+                    Text("Acesso a notificações: necessário para ler a música atual.", color = Palette.text, fontSize = 15.sp)
+                    WideButton("Liberar acesso a notificações", Palette.cardHigh, Palette.text, height = 56) {
+                        ctx.startActivity(Intent(AndroidSettings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                } else Text("Acesso a notificações ✔", color = Palette.ok, fontSize = 16.sp)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Botão do capacete: segure o botão de telefone (verde) do V6 Plus. Se o Android perguntar qual app usar, escolha \"Central V6\" e \"Sempre\". Se abrir o Google Assistente direto, mude em Configurações > Apps > Apps padrão > Assistente digital (ou desative o Assistente) e teste de novo.",
+                    color = Palette.muted, fontSize = 14.sp,
+                )
+            }
+        }
+
+        // Preferências
+        item {
+            Card {
+                Text("Preferências", color = Palette.muted, fontSize = 14.sp)
+                Toggle("Pedir \"sim\" antes de ligar", settings.confirmCalls) { c -> app.settings.update { it.copy(confirmCalls = c) } }
+                Toggle("Anunciar quem está ligando", settings.announceCaller) { c -> app.settings.update { it.copy(announceCaller = c) } }
+                Toggle("Retomar música após ligação", settings.resumeMusicAfterCall) { c -> app.settings.update { it.copy(resumeMusicAfterCall = c) } }
+                Toggle("Avisar bateria fraca (20%, 10%, 5%)", settings.batteryAlerts) { c -> app.settings.update { it.copy(batteryAlerts = c) } }
+                Toggle("Falar o nome de cada música nova", settings.announceTrack) { c -> app.settings.update { it.copy(announceTrack = c) } }
+                Spacer(Modifier.height(8.dp))
+                Text("App de música padrão (para \"tocar playlist\")", color = Palette.text, fontSize = 15.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Spotify" to "com.spotify.music", "YT Music" to "com.google.android.apps.youtube.music", "Qualquer" to "").forEach { (label, pkg) ->
+                        val sel = settings.musicPackage == pkg
+                        BigButton(label, if (sel) Palette.accent else Palette.cardHigh, if (sel) Color.Black else Palette.text, height = 52) {
+                            app.settings.update { it.copy(musicPackage = pkg) }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                var playlist by remember { mutableStateOf(settings.favoritePlaylist) }
+                OutlinedTextField(
+                    value = playlist,
+                    onValueChange = { playlist = it; app.settings.update { v -> v.copy(favoritePlaylist = it) } },
+                    label = { Text("Playlist favorita (\"tocar minha playlist\")") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
+        // Diagnóstico
+        item {
+            Card {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Diagnóstico", color = Palette.muted, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { EventLog.clear() }) { Text("limpar") }
+                }
+                Text("Aperte cada botão do V6 Plus e veja aqui o que chegou ao celular.", color = Palette.muted, fontSize = 13.sp)
+                Spacer(Modifier.height(4.dp))
+                if (log.isEmpty()) Text("Nenhum evento ainda.", color = Palette.muted, fontSize = 14.sp)
+                log.take(40).forEach { e -> Text("${e.time}  ${e.text}", color = Palette.text, fontSize = 13.sp) }
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+
+    // Apelido do favorito escolhido na agenda.
+    picked?.let { contact ->
+        var alias by remember(contact) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { pickedContact.value = null },
+            title = { Text("Novo favorito: ${contact.name}") },
+            text = {
+                Column {
+                    Text("Apelido para o comando de voz (opcional). Ex.: \"minha esposa\".")
+                    OutlinedTextField(value = alias, onValueChange = { alias = it }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    app.settings.update { v -> v.copy(favorites = v.favorites + contact.copy(alias = alias.trim().ifBlank { null })) }
+                    pickedContact.value = null
+                }) { Text("Salvar") }
+            },
+            dismissButton = { TextButton(onClick = { pickedContact.value = null }) { Text("Cancelar") } },
+        )
+    }
+}
+
+@Composable
+private fun rememberBattery(ctx: Context): Pair<Int, Boolean> {
+    val state = produceState(0 to false) {
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                val level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100 / i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+                val st = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+                value = level to (st == BatteryManager.BATTERY_STATUS_CHARGING || st == BatteryManager.BATTERY_STATUS_FULL)
+            }
+        }
+        ContextCompat.registerReceiver(ctx, receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_EXPORTED)
+        awaitDispose { ctx.unregisterReceiver(receiver) }
+    }
+    return state.value
+}
+
+@Composable
+private fun Card(content: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Palette.card).padding(16.dp),
+    ) { content() }
+}
+
+@Composable
+private fun RowScope.StatusTile(title: String, value: String, ok: Boolean, detail: String? = null) {
+    Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(Palette.card).padding(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.size(10.dp).clip(CircleShape).background(if (ok) Palette.ok else Palette.bad))
+            Spacer(Modifier.size(6.dp))
+            Text(title, color = Palette.muted, fontSize = 12.sp, maxLines = 1)
+        }
+        Text(value, color = Palette.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        detail?.let { Text(it, color = Palette.muted, fontSize = 12.sp, maxLines = 2) }
+    }
+}
+
+@Composable
+private fun RowScope.BigButton(label: String, bg: Color, fg: Color, height: Int = 80, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier.weight(1f).height(height.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = bg, contentColor = fg),
+    ) { Text(label, fontSize = if (label.length <= 2) 30.sp else 18.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+}
+
+/** Botão de largura total (fora de uma linha). */
+@Composable
+private fun WideButton(label: String, bg: Color, fg: Color, height: Int = 80, onClick: () -> Unit) {
+    Row { BigButton(label, bg, fg, height, onClick) }
+}
+
+@Composable
+private fun Toggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Palette.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}

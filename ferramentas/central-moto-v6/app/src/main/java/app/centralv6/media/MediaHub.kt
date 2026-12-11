@@ -1,0 +1,131 @@
+package app.centralv6.media
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.media.AudioManager
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.os.SystemClock
+import android.provider.MediaStore
+import android.app.SearchManager
+import android.view.KeyEvent
+import app.centralv6.core.EventLog
+import app.centralv6.core.Permissions
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * Controle de música de qualquer app compatível com os controles de mídia do Android
+ * (Spotify, YouTube Music, Deezer...). Lê a faixa atual e manda play/pause/próxima.
+ */
+class MediaHub(private val context: Context) {
+    data class NowPlaying(val title: String? = null, val artist: String? = null, val app: String? = null, val playing: Boolean = false, val access: Boolean = false)
+
+    private val audio = context.getSystemService(AudioManager::class.java)
+    private val sessions = context.getSystemService(MediaSessionManager::class.java)
+    private val listenerComponent = ComponentName(context, MediaAccessService::class.java)
+    private var controller: MediaController? = null
+    private val _now = MutableStateFlow(NowPlaying())
+    val now: StateFlow<NowPlaying> = _now
+    private var listening = false
+    var onTrackChanged: ((NowPlaying) -> Unit)? = null
+    private var stoppedAt = 0L
+
+    private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { list -> attach(list?.firstOrNull()) }
+
+    private val callback = object : MediaController.Callback() {
+        override fun onMetadataChanged(metadata: MediaMetadata?) = publish(logChange = true)
+        override fun onPlaybackStateChanged(state: PlaybackState?) = publish(logChange = false)
+        override fun onSessionDestroyed() = attach(null)
+    }
+
+    /** Começa a acompanhar. Sem "acesso a notificações" o Android não deixa; aí só os botões funcionam. */
+    fun start() {
+        if (!Permissions.notificationAccess(context)) {
+            _now.value = NowPlaying(access = false)
+            return
+        }
+        if (!listening) {
+            runCatching { sessions.addOnActiveSessionsChangedListener(sessionsListener, listenerComponent) }
+                .onSuccess { listening = true }
+                .onFailure { EventLog.add("Sem acesso às sessões de mídia: ${it.message}") }
+        }
+        attach(runCatching { sessions.getActiveSessions(listenerComponent).firstOrNull() }.getOrNull())
+    }
+
+    private fun attach(c: MediaController?) {
+        if (c?.sessionToken == controller?.sessionToken && c != null) return
+        controller?.unregisterCallback(callback)
+        controller = c
+        c?.registerCallback(callback)
+        if (c != null) EventLog.add("Player ativo: ${appLabel(c.packageName)}")
+        publish(logChange = false)
+    }
+
+    private fun publish(logChange: Boolean) {
+        val c = controller
+        val meta = c?.metadata
+        val playing = c?.playbackState?.state == PlaybackState.STATE_PLAYING
+        val old = _now.value
+        val n = NowPlaying(
+            title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE),
+            artist = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST),
+            app = c?.packageName?.let(::appLabel),
+            playing = playing,
+            access = true,
+        )
+        _now.value = n
+        if (old.playing && !n.playing) stoppedAt = SystemClock.elapsedRealtime()
+        if (old.playing != n.playing && c != null) EventLog.add(if (playing) "Música: tocando" else "Música: pausada")
+        if (logChange && n.title != null && n.title != old.title) {
+            EventLog.add("Faixa: ${n.title}${n.artist?.let { " — $it" } ?: ""}")
+            onTrackChanged?.invoke(n)
+        }
+    }
+
+    fun play() = controller?.transportControls?.play() ?: key(KeyEvent.KEYCODE_MEDIA_PLAY)
+    fun pause() = controller?.transportControls?.pause() ?: key(KeyEvent.KEYCODE_MEDIA_PAUSE)
+    fun next() = controller?.transportControls?.skipToNext() ?: key(KeyEvent.KEYCODE_MEDIA_NEXT)
+    fun previous() = controller?.transportControls?.skipToPrevious() ?: key(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+    fun togglePlay() = if (_now.value.playing) pause() else play()
+    val isPlaying get() = _now.value.playing
+
+    /** Tocava agora ou parou há pouco (a chamada costuma pausar a música antes do aviso chegar). */
+    fun playedRecently(windowMs: Long = 5_000) = isPlaying || SystemClock.elapsedRealtime() - stoppedAt < windowMs
+
+    fun volumeUp() = audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, 0)
+    fun volumeDown() = audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, 0)
+
+    /**
+     * "Tocar playlist X": pede ao app de música padrão para buscar e tocar.
+     * Spotify e YouTube Music aceitam MEDIA_PLAY_FROM_SEARCH; o resultado depende do app.
+     * Precisa ser chamado de uma tela aberta (o Android bloqueia abrir apps a partir do fundo).
+     */
+    fun playFromSearch(activity: Context, query: String, playlist: Boolean, packageName: String): Boolean {
+        val i = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).apply {
+            putExtra(SearchManager.QUERY, query)
+            if (playlist) {
+                putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/playlist")
+                putExtra("android.intent.extra.playlist", query)
+            }
+            if (packageName.isNotBlank()) setPackage(packageName)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching { activity.startActivity(i) }.isSuccess
+    }
+
+    /** Sem sessão visível: manda a tecla de mídia para o último player, como faria o capacete. */
+    private fun key(code: Int) {
+        val t = SystemClock.uptimeMillis()
+        audio.dispatchMediaKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0))
+        audio.dispatchMediaKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0))
+    }
+
+    private fun appLabel(pkg: String): String = runCatching {
+        val pm = context.packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+    }.getOrDefault(pkg)
+}
