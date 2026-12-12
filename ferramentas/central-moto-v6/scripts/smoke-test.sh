@@ -32,7 +32,7 @@ tap_first() {
 }
 
 echo "== instala (com permissões concedidas)"
-adb install -r -g "$APK" >/dev/null
+timeout 300 adb install -r -g "$APK" >/dev/null || fail "a instalação falhou ou travou"
 adb logcat -c
 
 echo "== abre a tela inicial"
