@@ -63,13 +63,23 @@ jobs:
         run: |
           SDKM="$ANDROID_HOME/cmdline-tools/latest/bin"
           yes | "$SDKM/sdkmanager" --licenses > /dev/null || true
-          "$SDKM/sdkmanager" "emulator" "platform-tools" "system-images;android-34;google_apis;x86_64" > /dev/null
+          "$SDKM/sdkmanager" "emulator" "platform-tools" "system-images;android-34;google_apis;x86_64" | grep -v '^\[' | tail -5
           echo no | "$SDKM/avdmanager" create avd -n ci -k "system-images;android-34;google_apis;x86_64" -d pixel_6
+          "$ANDROID_HOME/emulator/emulator" -list-avds
+          "$ANDROID_HOME/emulator/emulator" -accel-check || true
+          LOG="$RUNNER_TEMP/emulator.log"
           nohup "$ANDROID_HOME/emulator/emulator" -avd ci -no-window -no-audio -no-boot-anim -no-snapshot \
-            -gpu swiftshader_indirect -camera-back none > "$RUNNER_TEMP/emulator.log" 2>&1 &
+            -gpu swiftshader_indirect -camera-back none > "$LOG" 2>&1 &
+          EMU=$!
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          timeout 300 adb wait-for-device
-          timeout 600 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = "1" ]; do sleep 5; done'
+          # Espera o boot; se o emulador morrer, para na hora e mostra o motivo.
+          booted=0
+          for _ in $(seq 1 120); do
+            kill -0 "$EMU" 2>/dev/null || { echo "emulador encerrou"; break; }
+            if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then booted=1; break; fi
+            sleep 5
+          done
+          if [ "$booted" != 1 ]; then echo "== log do emulador"; tail -80 "$LOG"; exit 1; fi
           for k in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $k 0; done
           adb shell input keyevent 82
       - name: Teste de fumaça
