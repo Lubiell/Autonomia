@@ -23,6 +23,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # O Java padrão do runner (25) é novo demais para o Gradle 8.14/Kotlin 2.2; usa o 21 já instalado.
+      - name: Usa o JDK 21
+        run: echo "JAVA_HOME=${JAVA_HOME_21_X64:?JDK 21 ausente no runner}" >> "$GITHUB_ENV"
       - name: Lint do script de teste (shellcheck)
         run: shellcheck -S warning scripts/smoke-test.sh
       - name: Testes unitários, lint Android e APK
@@ -51,6 +54,9 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      # O Java padrão do runner (25) é novo demais para o Gradle 8.14/Kotlin 2.2; usa o 21 já instalado.
+      - name: Usa o JDK 21
+        run: echo "JAVA_HOME=${JAVA_HOME_21_X64:?JDK 21 ausente no runner}" >> "$GITHUB_ENV"
       - name: Monta o APK
         run: ./gradlew --no-daemon assembleDebug
       - name: Instala e liga o emulador (ferramentas oficiais do Android SDK)
