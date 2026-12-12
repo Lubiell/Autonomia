@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import app.centralv6.media.MediaAccessService
@@ -31,6 +32,10 @@ object Permissions {
 
     fun bluetoothAllowed(context: Context) =
         Build.VERSION.SDK_INT < 31 || granted(context, Manifest.permission.BLUETOOTH_CONNECT)
+
+    /** Fora da otimização de bateria (Samsung: "Sem restrições"), para o Modo viagem não ser morto. */
+    fun batteryUnrestricted(context: Context): Boolean =
+        context.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
 
     /** Acesso a notificações: necessário para ler a música atual do Spotify/YouTube Music. */
     fun notificationAccess(context: Context): Boolean {

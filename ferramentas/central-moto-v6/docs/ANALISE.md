@@ -93,6 +93,18 @@ Segundo manuais da família V6 [Provável, varia por firmware]:
 8. **APIs de chamada obsoletas.** `acceptRingingCall`/`endCall` ainda funcionam, mas o Google as marcou como obsoletas. Se um Android futuro as retirar, a saída é a Central virar o app de telefone padrão (bem mais complexo).
 9. **Reconhecimento de voz** usa o serviço do Android (normalmente o Google). Offline só funciona se o pacote pt-BR estiver baixado.
 
+## 5b. O seu celular: Samsung com Android 14 (Etapa 2)
+
+| Ponto | Efeito | O que fazer |
+|---|---|---|
+| Android 14 | serviço em primeiro plano precisa declarar o tipo e ter a permissão de Bluetooth | já atendido (tipo `connectedDevice`); o teste do CI roda justamente num emulador Android 14 |
+| APK fora da Play Store (Android 13+) | "acesso a notificações" aparece bloqueado como **Configuração restrita** | Informações do app → ⋮ → **Permitir configurações restritas**; o app mostra a instrução |
+| One UI: suspensão de apps | a Samsung fecha apps em segundo plano e pode derrubar o Modo viagem | Informações do app → Bateria → **Sem restrições**; o app mostra o status e um atalho |
+| Assistente padrão (Bixby ou Google) | pode "pegar" o botão do capacete antes da Central V6 [A testar] | Configurações → Aplicativos → Escolher aplicativos padrão → Aplicativo de assistente digital → **Nenhum** |
+| Voz (TTS) | a Samsung usa o próprio motor de voz; o português costuma vir instalado | se a voz sair em inglês: Configurações → Gerenciamento geral → Saída de texto para voz |
+| Reconhecimento de voz | usa o serviço do Google ("Serviços de fala do Google") | para funcionar sem internet, baixe o português offline nesse serviço |
+| Modelo exato | ainda não sei (ex.: A54, S23) | ajuda a interpretar o diagnóstico; não muda o código |
+
 ## 6. Arquitetura
 
 **Kotlin nativo.** Tudo o que o projeto precisa é API nativa do Android: perfis Bluetooth, Telecom, sessões de mídia, acesso a notificações, reconhecimento de voz, TTS e serviço em primeiro plano. Em Flutter ou React Native cada uma dessas peças exigiria um plugin nativo escrito em Kotlin de qualquer jeito. E o iPhone não permite boa parte disso. A interface é Jetpack Compose, e o projeto não usa nenhuma biblioteca além das oficiais do Android.
@@ -118,7 +130,7 @@ Segundo manuais da família V6 [Provável, varia por firmware]:
 | Etapa | Conteúdo | Situação |
 |---|---|---|
 | 1 | Análise do V6 Plus | feita (este documento); falta confirmar o mapa no capacete |
-| 2 | Análise do smartphone | **pendente: preciso do modelo e da versão do Android** |
+| 2 | Análise do smartphone | feita: Samsung com Android 14 (seção 5b) |
 | 3 | Arquitetura | feita (seção 6) |
 | 4 | Bluetooth, música, chamadas | **v0.1 feita**: compila, testes passam; falta teste no capacete |
 | 5 | Assistente de voz | núcleo feito; refinar depois do teste real |

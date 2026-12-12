@@ -3,6 +3,7 @@ package app.centralv6.ui
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.Uri
 import android.os.BatteryManager
 import android.provider.Settings as AndroidSettings
 import androidx.compose.foundation.background
@@ -68,6 +69,7 @@ fun Dashboard(
     val battery = rememberBattery(ctx)
     val missing = remember(resumeTick) { Permissions.missing(ctx) }
     val notifAccess = remember(resumeTick) { Permissions.notificationAccess(ctx) }
+    val batteryFree = remember(resumeTick) { Permissions.batteryUnrestricted(ctx) }
     val picked by pickedContact.collectAsState()
 
     LazyColumn(
@@ -200,13 +202,27 @@ fun Dashboard(
                 Spacer(Modifier.height(8.dp))
                 if (!notifAccess) {
                     Text("Acesso a notificações: necessário para ler a música atual.", color = Palette.text, fontSize = 15.sp)
+                    Text(
+                        "Se aparecer \"Configuração restrita\" (APK instalado fora da Play Store): abra Informações do app > ⋮ (canto superior) > Permitir configurações restritas, e tente de novo.",
+                        color = Palette.muted, fontSize = 13.sp,
+                    )
                     WideButton("Liberar acesso a notificações", Palette.cardHigh, Palette.text, height = 56) {
                         ctx.startActivity(Intent(AndroidSettings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     }
                 } else Text("Acesso a notificações ✔", color = Palette.ok, fontSize = 16.sp)
                 Spacer(Modifier.height(8.dp))
+                if (!batteryFree) {
+                    Text("Bateria: o Android pode fechar o Modo viagem com a tela desligada. Em Bateria, escolha \"Sem restrições\".", color = Palette.text, fontSize = 15.sp)
+                    WideButton("Abrir ajustes de bateria do app", Palette.cardHigh, Palette.text, height = 56) {
+                        ctx.startActivity(
+                            Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }
+                } else Text("Bateria sem restrições ✔", color = Palette.ok, fontSize = 16.sp)
+                Spacer(Modifier.height(8.dp))
                 Text(
-                    "Botão do capacete: segure o botão de telefone (verde) do V6 Plus. Se o Android perguntar qual app usar, escolha \"Central V6\" e \"Sempre\". Se abrir o Google Assistente direto, mude em Configurações > Apps > Apps padrão > Assistente digital (ou desative o Assistente) e teste de novo.",
+                    "Botão do capacete: segure o botão de telefone (verde) do V6 Plus. Se o Android perguntar qual app usar, escolha \"Central V6\" e \"Sempre\". Se abrir o Bixby ou o Google direto (Samsung): Configurações > Aplicativos > Escolher aplicativos padrão > Aplicativo de assistente digital > \"Nenhum\", e teste de novo.",
                     color = Palette.muted, fontSize = 14.sp,
                 )
             }

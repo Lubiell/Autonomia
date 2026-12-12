@@ -21,6 +21,8 @@ Ainda **não** tem: navegação GPS, WhatsApp, previsão do tempo, modo silênci
 1. Baixe o APK: no GitHub, abra **Actions → central-moto-v6**, entre na execução mais recente com ✔ e baixe o artefato **central-v6-apk** (vem em .zip; o arquivo dentro é `app-debug.apk`).
 2. No celular, abra o `app-debug.apk` e permita "instalar apps desconhecidos" para o navegador ou o gerenciador de arquivos.
 3. Abra a **Central V6** → **Conceder permissões** → **Liberar acesso a notificações** (ative "Central V6").
+   - Samsung / Android 13+: se aparecer **Configuração restrita**, vá em Configurações → Aplicativos → Central V6 → ⋮ (canto superior direito) → **Permitir configurações restritas**, e ative de novo.
+   - Samsung: em Configurações → Aplicativos → Central V6 → Bateria, escolha **Sem restrições**, para o Modo viagem não ser fechado com a tela desligada.
 4. Segure o botão verde do capacete. Se o Android perguntar o app, escolha **Central V6 → Sempre**.
 
 Requisitos: Android 8.0 ou mais novo. O reconhecimento de voz usa o serviço do Google. Para funcionar sem internet, baixe "Português (Brasil)" em Configurações → Google → Voz → Reconhecimento offline (o caminho varia por marca).

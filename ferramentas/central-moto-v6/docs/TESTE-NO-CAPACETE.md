@@ -2,7 +2,7 @@
 
 Este teste confirma o que o seu V6 Plus Riders manda para o celular. Os manuais da família V6 divergem; só o seu aparelho responde.
 
-**Antes:** instale o APK, abra a Central V6, toque em **Conceder permissões** e em **Liberar acesso a notificações**. Pareie o capacete normalmente (segure o botão Moto até piscar vermelho/azul). Deixe o Spotify ou o YouTube Music tocando. Na tela inicial, role até **Diagnóstico** e toque em **limpar**.
+**Antes:** instale o APK, abra a Central V6, toque em **Conceder permissões** e em **Liberar acesso a notificações**. Pareie o capacete normalmente (segure o botão Moto até piscar vermelho/azul). Deixe o Spotify ou o YouTube Music tocando. No Samsung, confira que a seção **Configuração** do app mostra os três itens com ✔: permissões, acesso a notificações e bateria sem restrições. Na tela inicial, role até **Diagnóstico** e toque em **limpar**.
 
 Faça uma ação por vez, olhe o Diagnóstico e anote o resultado. Se puder, mande um print do Diagnóstico depois de cada bloco.
 
@@ -25,6 +25,6 @@ Faça uma ação por vez, olhe o Diagnóstico e anote o resultado. Se puder, man
 | 15 | Desligar o capacete com o Modo viagem ativo | `Intercomunicador desconectado…` e aviso pelo alto-falante do celular | |
 | 16 | Botões B, C, D, E e Moto (toque curto) | provavelmente nada no Diagnóstico: são do intercom entre capacetes | |
 
-**Se o item 6 abrir o Google Assistente em vez da Central V6:** em Configurações → Apps → Apps padrão → **Assistente digital**, escolha "Nenhum" (ou a Central V6, se aparecer) e teste de novo. Em alguns celulares o diálogo "abrir com" só aparece se houver mais de um app de voz. Anote o modelo do celular e o que aconteceu.
+**Se o item 6 abrir o Bixby ou o Google Assistente em vez da Central V6 (Samsung):** Configurações → Aplicativos → Escolher aplicativos padrão → **Aplicativo de assistente digital** → "Nenhum", e teste de novo. Em alguns celulares o diálogo "abrir com" só aparece se houver mais de um app de voz. Anote o modelo do celular e o que aconteceu.
 
 **Se o item 6 não registrar nada:** o firmware do seu V6 pode não enviar o comando de assistente. A alternativa é acionar a Central V6 por outro caminho (por exemplo, dois toques no verde, se ele mandar rediscagem). Isso será decidido com o resultado deste teste.
