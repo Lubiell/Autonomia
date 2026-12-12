@@ -69,8 +69,13 @@ jobs:
           SDKM="$ANDROID_HOME/cmdline-tools/latest/bin"
           yes | "$SDKM/sdkmanager" --licenses > /dev/null || true
           "$SDKM/sdkmanager" "emulator" "platform-tools" "system-images;android-${{ matrix.api }};google_apis;x86_64" | grep -v '^\[' | tail -5
-          echo no | "$SDKM/avdmanager" create avd -n ci -k "system-images;android-${{ matrix.api }};google_apis;x86_64" -d pixel_6
-          "$ANDROID_HOME/emulator/emulator" -list-avds
+          # Uma pasta só para criar e achar o aparelho virtual: no runner, avdmanager e emulator
+          # olhavam pastas diferentes ("Unknown AVD name [ci]").
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$SDKM/avdmanager" create avd -n ci -k "system-images;android-${{ matrix.api }};google_apis;x86_64" \
+            -d pixel_6 -p "$ANDROID_AVD_HOME/ci.avd"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -qx ci || { echo "AVD ci não encontrado"; exit 1; }
           "$ANDROID_HOME/emulator/emulator" -accel-check || true
           LOG="$RUNNER_TEMP/emulator.log"
           nohup "$ANDROID_HOME/emulator/emulator" -avd ci -no-window -no-audio -no-boot-anim -no-snapshot \
