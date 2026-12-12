@@ -9,6 +9,7 @@ import android.os.Build
 import android.provider.CallLog
 import android.provider.ContactsContract
 import android.telecom.TelecomManager
+import android.telephony.TelephonyManager
 import app.centralv6.core.EventLog
 import app.centralv6.core.Permissions
 import app.centralv6.core.Settings
@@ -32,6 +33,19 @@ class CallManager(private val context: Context, private val settings: Settings) 
 
     fun setStatus(s: Status) { _status.value = s }
 
+    /** Fase real do telefone, mesmo com o Modo viagem desligado (o CallWatcher só roda nele). */
+    @SuppressLint("MissingPermission")
+    @Suppress("DEPRECATION") // callState: obsoleto no Android 12, segue funcionando com READ_PHONE_STATE.
+    fun phase(): Phase {
+        if (!Permissions.granted(context, Manifest.permission.READ_PHONE_STATE)) return _status.value.phase
+        val tm = context.getSystemService(TelephonyManager::class.java) ?: return _status.value.phase
+        return when (runCatching { tm.callState }.getOrDefault(TelephonyManager.CALL_STATE_IDLE)) {
+            TelephonyManager.CALL_STATE_RINGING -> Phase.RINGING
+            TelephonyManager.CALL_STATE_OFFHOOK -> Phase.IN_CALL
+            else -> Phase.IDLE
+        }
+    }
+
     @SuppressLint("MissingPermission")
     @Suppress("DEPRECATION") // obsoleto desde o Android 10, mas sem substituto para apps que não são o discador.
     fun answer(): Boolean {
@@ -44,7 +58,7 @@ class CallManager(private val context: Context, private val settings: Settings) 
     @Suppress("DEPRECATION") // endCall está marcado como obsoleto, mas segue sendo a única API pública para apps comuns.
     fun endCall(): Boolean {
         if (Build.VERSION.SDK_INT < 28 || !Permissions.granted(context, Manifest.permission.ANSWER_PHONE_CALLS)) return false
-        if (_status.value.phase == Phase.RINGING) rejectedByUser = true
+        if (phase() == Phase.RINGING) rejectedByUser = true
         return runCatching { telecom.endCall() }.getOrDefault(false)
     }
 

@@ -95,7 +95,9 @@ class VoiceCommandActivity : ComponentActivity() {
                 app.speaker.speakAndWait("O reconhecimento de voz do Android não está disponível.")
                 return
             }
-            if (app.headset.state.value.hfpDevice != null) {
+            // Sempre tenta: numa abertura a frio o estado do HFP ainda não chegou, e o Android
+            // dá só 5 s para abrirmos o microfone depois do botão do capacete.
+            if (Permissions.bluetoothAllowed(this)) {
                 status.value = "Abrindo microfone do capacete…"
                 if (app.headset.openMic()) route = Speaker.Route.CALL
                 else EventLog.add("Microfone do capacete não abriu; usando o do celular")
@@ -111,7 +113,7 @@ class VoiceCommandActivity : ComponentActivity() {
             }
             heard.value = "“${options.first()}”"
             EventLog.add("Ouvido: ${options.joinToString(" | ")}")
-            val cmd = options.map(CommandParser::parse).firstOrNull { it !is Command.Unknown } ?: CommandParser.parse(options.first())
+            val cmd = chooseCommand(options)
 
             when (val outcome = executor.execute(cmd)) {
                 is Outcome.Say -> {
@@ -146,6 +148,22 @@ class VoiceCommandActivity : ComponentActivity() {
             app.headset.closeMic()
             finish()
         }
+    }
+
+    /**
+     * Comandos de chamada só valem se vierem da hipótese mais provável do reconhecimento.
+     * As alternativas de menor ranking só servem para comandos de música, que não fazem mal.
+     */
+    private fun chooseCommand(options: List<String>): Command {
+        val best = CommandParser.parse(options.first())
+        if (best !is Command.Unknown) return best
+        return options.drop(1).map(CommandParser::parse).firstOrNull { it.isMediaOnly() } ?: best
+    }
+
+    private fun Command.isMediaOnly() = when (this) {
+        Command.Play, Command.Pause, Command.Next, Command.Previous, Command.VolumeUp, Command.VolumeDown,
+        Command.NowPlaying, Command.Battery, is Command.PlaySearch -> true
+        else -> false
     }
 
     private fun cancel() {

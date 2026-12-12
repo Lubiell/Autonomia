@@ -24,6 +24,7 @@ class Speaker(context: Context) : TextToSpeech.OnInitListener {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val tts = TextToSpeech(context.applicationContext, this)
     private var ready = false
+    private val readySignal = CompletableDeferred<Unit>()
     private val pending = mutableListOf<Pair<String, Route>>()
     private val waiters = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
     private val counter = AtomicInteger()
@@ -46,6 +47,7 @@ class Speaker(context: Context) : TextToSpeech.OnInitListener {
             override fun onError(id: String, errorCode: Int) = finished(id)
         })
         ready = true
+        readySignal.complete(Unit)
         pending.toList().forEach { (t, route) -> speak(t, route) }
         pending.clear()
     }
@@ -57,12 +59,18 @@ class Speaker(context: Context) : TextToSpeech.OnInitListener {
         val attrs = AudioAttributes.Builder().setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
         tts.setAudioAttributes(attrs)
         if (active.getAndIncrement() == 0) requestFocus(attrs)
-        tts.speak(text, TextToSpeech.QUEUE_ADD, null, id)
+        if (tts.speak(text, TextToSpeech.QUEUE_ADD, null, id) != TextToSpeech.SUCCESS) {
+            finished(id)
+            return null
+        }
         return id
     }
 
     /** Fala e espera terminar (no máximo 20 s), para depois abrir o microfone. */
     suspend fun speakAndWait(text: String, route: Route = Route.MEDIA) {
+        // Abertura a frio: o TTS leva até alguns segundos para iniciar; sem esperar, a fala sairia
+        // por cima do microfone já aberto.
+        withTimeoutOrNull(4_000) { readySignal.await() }
         val id = speak(text, route) ?: return
         val d = CompletableDeferred<Unit>()
         waiters[id] = d

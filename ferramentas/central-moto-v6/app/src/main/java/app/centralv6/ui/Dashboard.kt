@@ -82,7 +82,10 @@ fun Dashboard(
                 Switch(checked = riding, onCheckedChange = { on ->
                     if (on) {
                         if (!Permissions.bluetoothAllowed(ctx)) EventLog.add("Conceda a permissão de Bluetooth antes do Modo viagem")
-                        else RideService.start(ctx)
+                        else {
+                            if (missing.isNotEmpty()) EventLog.add("Modo viagem sem: ${missing.joinToString("; ") { it.why }}")
+                            RideService.start(ctx)
+                        }
                     } else RideService.stop(ctx)
                 })
             }

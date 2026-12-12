@@ -16,7 +16,9 @@ alive() { adb shell pidof "$PKG" >/dev/null 2>&1; }
 
 # Toca no primeiro elemento da tela que case com o filtro (atributo do uiautomator).
 tap_first() {
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 \
+    || { sleep 2; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; } \
+    || fail "uiautomator dump falhou"
   adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null
   local b
   b=$(grep -o "<node[^>]*$1[^>]*>" "$OUT/ui.xml" | head -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ') || true
@@ -40,8 +42,9 @@ adb shell input swipe 500 1600 500 400 300; sleep 1; shot 03-rolagem-2
 adb shell input swipe 500 1600 500 400 300; sleep 1; shot 04-rolagem-3
 
 echo "== o botão do capacete (VOICE_COMMAND) chega na Central V6?"
-adb shell cmd package query-activities -a android.intent.action.VOICE_COMMAND | grep -q "$PKG" \
-  || fail "VoiceCommandActivity não aparece como opção de comando de voz"
+# Saída guardada antes do grep: "cmd | grep -q" com pipefail pode falhar à toa (SIGPIPE).
+voice=$(adb shell cmd package query-activities -a android.intent.action.VOICE_COMMAND)
+grep -q "$PKG" <<<"$voice" || fail "VoiceCommandActivity não aparece como opção de comando de voz"
 adb shell am start -W -a android.intent.action.VOICE_COMMAND -n "$PKG/.voice.VoiceCommandActivity" >/dev/null
 sleep 3
 shot 05-assistente
@@ -53,8 +56,9 @@ sleep 2
 adb shell input swipe 500 400 500 1800 200; sleep 1   # volta ao topo
 tap_first 'checkable="true"'
 sleep 4
-adb shell dumpsys activity services "$PKG" | grep -q "RideService" || fail "Modo viagem não iniciou o serviço"
-adb shell dumpsys activity services "$PKG" | grep -q "isForeground=true" || fail "serviço do Modo viagem não está em primeiro plano"
+services=$(adb shell dumpsys activity services "$PKG")
+grep -q "RideService" <<<"$services" || fail "Modo viagem não iniciou o serviço"
+grep -q "isForeground=true" <<<"$services" || fail "serviço do Modo viagem não está em primeiro plano"
 shot 06-modo-viagem
 alive || fail "o app fechou ao ligar o Modo viagem"
 

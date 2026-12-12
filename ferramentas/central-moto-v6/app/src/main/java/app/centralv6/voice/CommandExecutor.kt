@@ -50,19 +50,22 @@ class CommandExecutor(private val activity: Context) {
                 Outcome.ConfirmCall(Contact(calls.nameFor(number) ?: Text.spellPhoneNumber(number), number))
             }
             Command.Answer -> Outcome.Say(when {
-                calls.status.value.phase != CallManager.Phase.RINGING -> "Nenhuma ligação tocando."
+                calls.phase() != CallManager.Phase.RINGING -> "Nenhuma ligação tocando."
                 calls.answer() -> null
                 else -> "Não consegui atender. Confira a permissão de chamadas."
             })
             Command.Reject, Command.HangUp -> Outcome.Say(when {
-                calls.status.value.phase == CallManager.Phase.IDLE -> "Nenhuma ligação ativa."
+                calls.phase() == CallManager.Phase.IDLE -> "Nenhuma ligação ativa."
                 calls.endCall() -> null
                 else -> "Não consegui encerrar a ligação."
             })
             Command.WhoIsCalling -> {
                 val s = calls.status.value
-                Outcome.Say(if (s.phase != CallManager.Phase.RINGING) "Ninguém está ligando agora."
-                else "Ligação de ${s.name ?: s.number?.let(Text::spellPhoneNumber) ?: "número desconhecido"}.")
+                Outcome.Say(when {
+                    calls.phase() != CallManager.Phase.RINGING -> "Ninguém está ligando agora."
+                    s.phase == CallManager.Phase.RINGING -> "Ligação de ${s.name ?: s.number?.let(Text::spellPhoneNumber) ?: "número desconhecido"}."
+                    else -> "O telefone está tocando. Ligue o Modo viagem para eu saber quem é."
+                })
             }
             Command.Battery -> {
                 val bm = app.getSystemService(BatteryManager::class.java)

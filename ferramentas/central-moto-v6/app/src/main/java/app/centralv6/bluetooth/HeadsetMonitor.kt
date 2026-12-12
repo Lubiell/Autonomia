@@ -42,6 +42,9 @@ class HeadsetMonitor(private val context: Context) {
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state
     private var started = false
+    private var headsetRequested = false
+    private var a2dpRequested = false
+    private val headsetReady = MutableStateFlow(false)
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, intent: Intent) {
@@ -84,19 +87,19 @@ class HeadsetMonitor(private val context: Context) {
         val listener = object : BluetoothProfile.ServiceListener {
             override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
                 when (profile) {
-                    BluetoothProfile.HEADSET -> headsetProxy = proxy as BluetoothHeadset
+                    BluetoothProfile.HEADSET -> { headsetProxy = proxy as BluetoothHeadset; headsetReady.value = true }
                     BluetoothProfile.A2DP -> a2dpProxy = proxy as BluetoothA2dp
                 }
                 refresh()
             }
             override fun onServiceDisconnected(profile: Int) {
-                if (profile == BluetoothProfile.HEADSET) headsetProxy = null
-                if (profile == BluetoothProfile.A2DP) a2dpProxy = null
+                if (profile == BluetoothProfile.HEADSET) { headsetProxy = null; headsetReady.value = false; headsetRequested = false }
+                if (profile == BluetoothProfile.A2DP) { a2dpProxy = null; a2dpRequested = false }
                 refresh()
             }
         }
-        if (headsetProxy == null) a.getProfileProxy(context, listener, BluetoothProfile.HEADSET)
-        if (a2dpProxy == null) a.getProfileProxy(context, listener, BluetoothProfile.A2DP)
+        if (!headsetRequested) headsetRequested = a.getProfileProxy(context, listener, BluetoothProfile.HEADSET)
+        if (!a2dpRequested) a2dpRequested = a.getProfileProxy(context, listener, BluetoothProfile.A2DP)
     }
 
     @SuppressLint("MissingPermission") // conferido em Permissions.bluetoothAllowed
@@ -125,6 +128,9 @@ class HeadsetMonitor(private val context: Context) {
     @SuppressLint("MissingPermission")
     suspend fun openMic(): Boolean {
         if (!Permissions.bluetoothAllowed(context)) return false
+        // Abertura a frio pelo botão do capacete: o proxy HFP chega de forma assíncrona.
+        connectProxies()
+        withTimeoutOrNull(2_000) { headsetReady.first { it } }
         val proxy = headsetProxy ?: return false
         val dev = proxy.connectedDevices.firstOrNull() ?: return false
         val ok = runCatching { proxy.startVoiceRecognition(dev) }.getOrDefault(false)
