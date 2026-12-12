@@ -18,7 +18,7 @@ class CentralApp : Application() {
     override fun onCreate() {
         super.onCreate()
         settings = Settings(this)
-        speaker = Speaker(this)
+        speaker = Speaker(this) { settings.current.roadMode }
         headset = HeadsetMonitor(this).also { it.start() }
         media = MediaHub(this).also { it.start() }
         calls = CallManager(this, settings)
