@@ -1,5 +1,6 @@
 package app.centralv6.voice
 
+import android.app.KeyguardManager
 import android.content.Context
 import android.os.BatteryManager
 import app.centralv6.calls.CallManager
@@ -9,6 +10,7 @@ import app.centralv6.central
 import app.centralv6.core.EventLog
 import app.centralv6.core.Permissions
 import app.centralv6.core.Text
+import app.centralv6.media.MediaHub
 import android.Manifest
 
 /** O que o assistente faz depois de agir. */
@@ -86,8 +88,15 @@ class CommandExecutor(private val activity: Context) {
             app.media.play()
             return Outcome.Say("Nenhuma playlist favorita configurada. Retomando a música.")
         }
-        val ok = app.media.playFromSearch(activity, query, cmd.playlist, s.musicPackage)
-        return Outcome.Say(if (ok) null else "Não consegui abrir o aplicativo de música.")
+        return when (app.media.playFromSearch(activity, query, cmd.playlist, s.musicPackage)) {
+            MediaHub.SearchRoute.SESSION -> Outcome.Say(null)
+            MediaHub.SearchRoute.APP -> Outcome.Say(
+                if (activity.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true)
+                    "Abri o aplicativo de música. Desbloqueie o celular para ele tocar."
+                else null,
+            )
+            MediaHub.SearchRoute.FAILED -> Outcome.Say("Não consegui abrir o aplicativo de música.")
+        }
     }
 
     private fun callTarget(target: String): Outcome {

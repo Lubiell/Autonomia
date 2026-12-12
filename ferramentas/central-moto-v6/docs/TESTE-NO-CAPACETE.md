@@ -24,6 +24,8 @@ Faça uma ação por vez, olhe o Diagnóstico e anote o resultado. Se puder, man
 | 14 | Assistente: "ligar para [nome de um contato]" → "sim" | pede confirmação e liga | |
 | 15 | Desligar o capacete com o Modo viagem ativo | `Intercomunicador desconectado…` e aviso pelo alto-falante do celular | |
 | 16 | Botões B, C, D, E e Moto (toque curto) | provavelmente nada no Diagnóstico: são do intercom entre capacetes | |
+| 17 | **Tela bloqueada:** com o Modo viagem ligado, bloqueie o celular (botão lateral) e segure o verde ~2 s | a tela acende com o assistente por cima do bloqueio; diga "próxima música", depois "ligar para [contato]" → "sim". No Diagnóstico (depois de desbloquear): `Assistente acionado (…, tela bloqueada)` | |
+| 18 | Tela bloqueada, sem música tocando: "tocar playlist [nome]" | o app de música só abre depois de desbloquear, e o assistente avisa. Com a música já tocando antes de bloquear, a playlist toca sem desbloquear se o app aceitar busca direta | |
 
 **Se o item 6 abrir o Bixby ou o Google Assistente em vez da Central V6 (Samsung):** Configurações → Aplicativos → Escolher aplicativos padrão → **Aplicativo de assistente digital** → "Nenhum", e teste de novo. Em alguns celulares o diálogo "abrir com" só aparece se houver mais de um app de voz. Anote o modelo do celular e o que aconteceu.
 

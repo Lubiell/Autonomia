@@ -1,6 +1,7 @@
 package app.centralv6.voice
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -81,7 +82,8 @@ class VoiceCommandActivity : ComponentActivity() {
 
     private fun start(intent: Intent?) {
         val origin = if (intent?.action == Intent.ACTION_VOICE_COMMAND) "botão do intercomunicador / comando de voz do sistema" else "tela do app"
-        EventLog.add("Assistente acionado ($origin)")
+        val locked = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
+        EventLog.add("Assistente acionado ($origin${if (locked) ", tela bloqueada" else ""})")
         session = lifecycleScope.launch { run() }
     }
 
