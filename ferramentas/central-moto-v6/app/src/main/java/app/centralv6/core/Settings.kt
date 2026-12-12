@@ -13,6 +13,8 @@ class Settings(context: Context) {
 
     data class Values(
         val confirmCalls: Boolean = true,
+        /** false: "ligar para…" e "rediscar" não funcionam com a tela bloqueada. */
+        val callsWhenLocked: Boolean = true,
         val announceCaller: Boolean = true,
         val resumeMusicAfterCall: Boolean = true,
         val batteryAlerts: Boolean = true,
@@ -32,6 +34,7 @@ class Settings(context: Context) {
         v.favorites.forEach { favs.put(JSONObject().put("name", it.name).put("number", it.number).put("alias", it.alias ?: "")) }
         prefs.edit()
             .putBoolean("confirmCalls", v.confirmCalls)
+            .putBoolean("callsWhenLocked", v.callsWhenLocked)
             .putBoolean("announceCaller", v.announceCaller)
             .putBoolean("resumeMusicAfterCall", v.resumeMusicAfterCall)
             .putBoolean("batteryAlerts", v.batteryAlerts)
@@ -53,6 +56,7 @@ class Settings(context: Context) {
         }.getOrDefault(emptyList())
         return Values(
             confirmCalls = prefs.getBoolean("confirmCalls", true),
+            callsWhenLocked = prefs.getBoolean("callsWhenLocked", true),
             announceCaller = prefs.getBoolean("announceCaller", true),
             resumeMusicAfterCall = prefs.getBoolean("resumeMusicAfterCall", true),
             batteryAlerts = prefs.getBoolean("batteryAlerts", true),

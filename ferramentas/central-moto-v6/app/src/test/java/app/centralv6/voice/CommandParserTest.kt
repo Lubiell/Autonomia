@@ -45,6 +45,14 @@ class CommandParserTest {
         assertEquals(Command.Unknown(""), p(""))
     }
 
+    @Test fun soLigarERediscarContamComoLigacao() {
+        assertEquals(true, CommandParser.parse("ligar para maria").placesCall)
+        assertEquals(true, CommandParser.parse("rediscar").placesCall)
+        for (t in listOf("atender", "recusar", "desligar", "próxima música", "quem está ligando")) {
+            assertEquals(t, false, CommandParser.parse(t).placesCall)
+        }
+    }
+
     @Test fun confirmacao() {
         assertEquals(Confirmation.YES, CommandParser.parseConfirmation("Sim"))
         assertEquals(Confirmation.YES, CommandParser.parseConfirmation("pode ligar"))

@@ -27,6 +27,12 @@ class CommandExecutor(private val activity: Context) {
 
     fun execute(cmd: Command): Outcome {
         EventLog.add("Comando: $cmd")
+        if (cmd.placesCall && !app.settings.current.callsWhenLocked &&
+            activity.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
+        ) {
+            EventLog.add("Ligação recusada: tela bloqueada e opção \"Ligar com a tela bloqueada\" desligada")
+            return Outcome.Say("Ligar com a tela bloqueada está desligado. Desbloqueie o celular para ligar.")
+        }
         val media = app.media
         val calls = app.calls
         return when (cmd) {
