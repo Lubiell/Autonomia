@@ -4,11 +4,13 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.Build
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import app.centralv6.core.EventLog
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -17,8 +19,10 @@ import java.util.concurrent.atomic.AtomicInteger
 /**
  * Fala em português pelo intercomunicador (TTS do Android).
  * Abaixa a música enquanto fala (foco de áudio "duck") e devolve o volume ao terminar.
+ * No Modo estrada ([SpeechStyle]) fala mais devagar e pausa a música em vez de abaixar.
+ * Nunca mexe no volume do aparelho: aumentar volume no capacete arrisca o ouvido.
  */
-class Speaker(context: Context) : TextToSpeech.OnInitListener {
+class Speaker(context: Context, private val roadMode: () -> Boolean = { false }) : TextToSpeech.OnInitListener {
     /** MEDIA: sai pelo canal de música (A2DP). CALL: sai pelo canal de voz (SCO), usado durante o assistente. */
     enum class Route { MEDIA, CALL }
 
@@ -59,8 +63,10 @@ class Speaker(context: Context) : TextToSpeech.OnInitListener {
         val id = "u${counter.incrementAndGet()}"
         val usage = if (route == Route.CALL) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE
         val attrs = AudioAttributes.Builder().setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+        val style = SpeechStyle.of(roadMode())
         tts.setAudioAttributes(attrs)
-        if (active.getAndIncrement() == 0) requestFocus(attrs)
+        tts.setSpeechRate(style.rate)
+        if (active.getAndIncrement() == 0) requestFocus(attrs, style.pauseMusic)
         if (tts.speak(text, TextToSpeech.QUEUE_ADD, null, id) != TextToSpeech.SUCCESS) {
             finished(id)
             return null
@@ -82,21 +88,36 @@ class Speaker(context: Context) : TextToSpeech.OnInitListener {
 
     fun stop() { tts.stop(); active.set(0); abandonFocus() }
 
+    /** Bipe curto antes de abrir o microfone (Modo estrada), no mesmo canal da fala. */
+    suspend fun beepIfRoadMode(route: Route) {
+        if (!SpeechStyle.of(roadMode()).beepBeforeListening) return
+        val stream = if (route == Route.CALL) AudioManager.STREAM_VOICE_CALL else AudioManager.STREAM_MUSIC
+        val tone = runCatching { ToneGenerator(stream, 90) }.getOrNull() ?: return
+        try {
+            tone.startTone(ToneGenerator.TONE_PROP_BEEP, 180)
+            delay(300) // termina antes do reconhecimento começar, para não ser ouvido como fala
+        } finally {
+            tone.release()
+        }
+    }
+
     private fun finished(id: String) {
         waiters.remove(id)?.complete(Unit)
         if (active.decrementAndGet() <= 0) { active.set(0); abandonFocus() }
     }
 
-    private fun requestFocus(attrs: AudioAttributes) {
+    private fun requestFocus(attrs: AudioAttributes, pauseMusic: Boolean) {
+        // GAIN_TRANSIENT: o app de música pausa e retoma sozinho; MAY_DUCK: só abaixa.
+        val gain = if (pauseMusic) AudioManager.AUDIOFOCUS_GAIN_TRANSIENT else AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
         if (Build.VERSION.SDK_INT >= 26) {
-            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attrs).build()
+            val req = AudioFocusRequest.Builder(gain).setAudioAttributes(attrs).build()
             focusRequest = req
             audio.requestAudioFocus(req)
         } else {
             val stream = if (attrs.usage == AudioAttributes.USAGE_VOICE_COMMUNICATION) AudioManager.STREAM_VOICE_CALL else AudioManager.STREAM_MUSIC
             focusRequest = legacyFocusListener
             @Suppress("DEPRECATION")
-            audio.requestAudioFocus(legacyFocusListener, stream, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+            audio.requestAudioFocus(legacyFocusListener, stream, gain)
         }
     }
 

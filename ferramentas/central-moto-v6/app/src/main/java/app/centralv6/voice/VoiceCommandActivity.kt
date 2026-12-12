@@ -110,7 +110,12 @@ class VoiceCommandActivity : ComponentActivity() {
                 else EventLog.add("Microfone do capacete não abriu; usando o do celular")
             }
             val executor = CommandExecutor(this)
-            app.speaker.speakAndWait("Pode falar", route)
+            // Sem o microfone do capacete, avisa: falar para o celular no bolso não funciona.
+            app.speaker.speakAndWait(
+                if (route == Speaker.Route.CALL) "Pode falar" else "Microfone do capacete indisponível. Fale perto do celular.",
+                route,
+            )
+            app.speaker.beepIfRoadMode(route)
             status.value = "Ouvindo…"
             val options = listener.listen()
             if (options.isEmpty()) {
@@ -141,6 +146,7 @@ class VoiceCommandActivity : ComponentActivity() {
                         status.value = "Ligar para ${c.name}?"
                         app.speaker.speakAndWait("Ligar para ${c.name}? Diga sim ou não.", route)
                         status.value = "Sim ou não?"
+                        app.speaker.beepIfRoadMode(route)
                         val answer = listener.listen(6_000)
                         EventLog.add("Confirmação ouvida: ${answer.joinToString(" | ")}")
                         go = answer.map(CommandParser::parseConfirmation).firstOrNull { it != Confirmation.UNKNOWN } == Confirmation.YES

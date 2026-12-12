@@ -19,6 +19,8 @@ class Settings(context: Context) {
         val resumeMusicAfterCall: Boolean = true,
         val batteryAlerts: Boolean = true,
         val announceTrack: Boolean = false,
+        /** Vento e barulho: voz mais lenta, pausa a música na fala, bipe antes de ouvir. */
+        val roadMode: Boolean = true,
         val musicPackage: String = "",
         val favoritePlaylist: String = "",
         val favorites: List<Contact> = emptyList(),
@@ -39,6 +41,7 @@ class Settings(context: Context) {
             .putBoolean("resumeMusicAfterCall", v.resumeMusicAfterCall)
             .putBoolean("batteryAlerts", v.batteryAlerts)
             .putBoolean("announceTrack", v.announceTrack)
+            .putBoolean("roadMode", v.roadMode)
             .putString("musicPackage", v.musicPackage)
             .putString("favoritePlaylist", v.favoritePlaylist)
             .putString("favorites", favs.toString())
@@ -61,6 +64,7 @@ class Settings(context: Context) {
             resumeMusicAfterCall = prefs.getBoolean("resumeMusicAfterCall", true),
             batteryAlerts = prefs.getBoolean("batteryAlerts", true),
             announceTrack = prefs.getBoolean("announceTrack", false),
+            roadMode = prefs.getBoolean("roadMode", true),
             musicPackage = prefs.getString("musicPackage", "") ?: "",
             favoritePlaylist = prefs.getString("favoritePlaylist", "") ?: "",
             favorites = favs,

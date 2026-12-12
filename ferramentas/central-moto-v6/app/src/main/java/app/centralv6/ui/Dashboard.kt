@@ -242,6 +242,7 @@ fun Dashboard(
                 Toggle("Retomar música após ligação", settings.resumeMusicAfterCall) { c -> app.settings.update { it.copy(resumeMusicAfterCall = c) } }
                 Toggle("Avisar bateria fraca (20%, 10%, 5%)", settings.batteryAlerts) { c -> app.settings.update { it.copy(batteryAlerts = c) } }
                 Toggle("Falar o nome de cada música nova", settings.announceTrack) { c -> app.settings.update { it.copy(announceTrack = c) } }
+                Toggle("Modo estrada: bipe antes de ouvir, voz mais lenta e música pausada na fala", settings.roadMode) { c -> app.settings.update { it.copy(roadMode = c) } }
                 Spacer(Modifier.height(8.dp))
                 Text("App de música padrão (para \"tocar playlist\")", color = Palette.text, fontSize = 15.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
