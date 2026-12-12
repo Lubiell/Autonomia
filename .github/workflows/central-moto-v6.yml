@@ -90,6 +90,23 @@ jobs:
             sleep 5
           done
           if [ "$booted" != 1 ]; then echo "== log do emulador"; tail -80 "$LOG"; exit 1; fi
+          # O Android 6 do emulador criptografa o /data no 1º boot: sobe um sistema mínimo (que
+          # também marca boot_completed), criptografa e reinicia o sistema de verdade. Instalar
+          # antes disso perde o app ou trava. Espera vold.decrypt sair da fase mínima
+          # (vazio sem criptografia de disco, trigger_restart_framework no fim) e o
+          # system_server ficar o mesmo por 20 s.
+          ss() { adb shell "ps -A 2>/dev/null | grep system_server || ps | grep system_server" 2>/dev/null | awk '{print $2; exit}' || true; }
+          stable=0
+          for _ in $(seq 1 15); do
+            p1=$(ss); sleep 20; p2=$(ss)
+            bc=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+            vd=$(adb shell getprop vold.decrypt 2>/dev/null | tr -d '\r')
+            case "$vd" in ""|trigger_restart_framework) fase=ok ;; *) fase="" ;; esac
+            if [ -n "$fase" ] && [ -n "$p1" ] && [ "$p1" = "$p2" ] && [ "$bc" = "1" ]; then stable=1; break; fi
+            echo "sistema ainda subindo (vold.decrypt='$vd', system_server: '$p1' -> '$p2')"
+          done
+          [ "$stable" = 1 ] || { echo "o sistema do emulador não estabilizou"; exit 1; }
+          echo "sistema estável (vold.decrypt='$vd', system_server $p2)"
           for k in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $k 0; done
           adb shell input keyevent 82
       - name: Teste de fumaça

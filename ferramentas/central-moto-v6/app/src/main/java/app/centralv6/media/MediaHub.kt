@@ -8,6 +8,7 @@ import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.Bundle
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.app.SearchManager
@@ -99,12 +100,32 @@ class MediaHub(private val context: Context) {
     fun volumeUp() = audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, 0)
     fun volumeDown() = audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, 0)
 
+    enum class SearchRoute { SESSION, APP, FAILED }
+
     /**
-     * "Tocar playlist X": pede ao app de música padrão para buscar e tocar.
-     * Spotify e YouTube Music aceitam MEDIA_PLAY_FROM_SEARCH; o resultado depende do app.
-     * Precisa ser chamado de uma tela aberta (o Android bloqueia abrir apps a partir do fundo).
+     * "Tocar playlist X". Primeiro pede direto à sessão de música ativa (funciona com a
+     * tela bloqueada, sem abrir nada), se ela aceitar busca e for do app escolhido.
+     * Senão abre o app de música com MEDIA_PLAY_FROM_SEARCH (Spotify e YouTube Music
+     * aceitam; o resultado depende do app). Abrir o app precisa de uma tela aberta, e com a
+     * tela bloqueada o app só aparece depois de desbloquear.
      */
-    fun playFromSearch(activity: Context, query: String, playlist: Boolean, packageName: String): Boolean {
+    fun playFromSearch(activity: Context, query: String, playlist: Boolean, packageName: String): SearchRoute {
+        val c = controller
+        val actions = c?.playbackState?.actions ?: 0L
+        if (c != null && (packageName.isBlank() || c.packageName == packageName) &&
+            (actions and PlaybackState.ACTION_PLAY_FROM_SEARCH) != 0L
+        ) {
+            val extras = Bundle().apply {
+                if (playlist) {
+                    putString(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/playlist")
+                    putString("android.intent.extra.playlist", query)
+                }
+            }
+            if (runCatching { c.transportControls.playFromSearch(query, extras) }.isSuccess) {
+                EventLog.add("Busca de música enviada direto ao ${c.packageName}")
+                return SearchRoute.SESSION
+            }
+        }
         val i = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).apply {
             putExtra(SearchManager.QUERY, query)
             if (playlist) {
@@ -114,7 +135,7 @@ class MediaHub(private val context: Context) {
             if (packageName.isNotBlank()) setPackage(packageName)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        return runCatching { activity.startActivity(i) }.isSuccess
+        return if (runCatching { activity.startActivity(i) }.isSuccess) SearchRoute.APP else SearchRoute.FAILED
     }
 
     /** Sem sessão visível: manda a tecla de mídia para o último player, como faria o capacete. */

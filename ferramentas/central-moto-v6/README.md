@@ -23,7 +23,7 @@ Ainda **não** tem: navegação GPS, WhatsApp, previsão do tempo, modo silênci
 3. Abra a **Central V6** → **Conceder permissões** → **Liberar acesso a notificações** (ative "Central V6").
    - Samsung / Android 13+: se aparecer **Configuração restrita**, vá em Configurações → Aplicativos → Central V6 → ⋮ (canto superior direito) → **Permitir configurações restritas**, e ative de novo.
    - Samsung: em Configurações → Aplicativos → Central V6 → Bateria, escolha **Sem restrições**, para o Modo viagem não ser fechado com a tela desligada.
-4. Segure o botão verde do capacete. Se o Android perguntar o app, escolha **Central V6 → Sempre**.
+4. Segure o botão verde do capacete. Se o Android perguntar o app, escolha **Central V6 → Sempre**. Faça isso com o celular desbloqueado: com a tela bloqueada o Android não mostra essa pergunta. Depois disso o botão funciona também com a tela bloqueada.
 
 Requisitos: Android 6.0 ou mais novo (testado no CI em emuladores Android 6, 12 e 16; o celular de referência é um Galaxy A21s com Android 12). O reconhecimento de voz usa o serviço do Google. Para funcionar sem internet, baixe "Português (Brasil)" em Configurações → Google → Voz → Reconhecimento offline (o caminho varia por marca).
 

@@ -22,4 +22,7 @@ sealed interface Command {
     data class Unknown(val text: String) : Command
 }
 
+/** Comandos que fazem o celular ligar para alguém (bloqueáveis com a tela bloqueada). */
+val Command.placesCall: Boolean get() = this is Command.Call || this == Command.Redial
+
 enum class Confirmation { YES, NO, UNKNOWN }

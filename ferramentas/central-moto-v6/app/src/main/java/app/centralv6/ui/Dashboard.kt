@@ -237,6 +237,7 @@ fun Dashboard(
             Card {
                 Text("Preferências", color = Palette.muted, fontSize = 14.sp)
                 Toggle("Pedir \"sim\" antes de ligar", settings.confirmCalls) { c -> app.settings.update { it.copy(confirmCalls = c) } }
+                Toggle("Ligar por voz com a tela bloqueada", settings.callsWhenLocked) { c -> app.settings.update { it.copy(callsWhenLocked = c) } }
                 Toggle("Anunciar quem está ligando", settings.announceCaller) { c -> app.settings.update { it.copy(announceCaller = c) } }
                 Toggle("Retomar música após ligação", settings.resumeMusicAfterCall) { c -> app.settings.update { it.copy(resumeMusicAfterCall = c) } }
                 Toggle("Avisar bateria fraca (20%, 10%, 5%)", settings.batteryAlerts) { c -> app.settings.update { it.copy(batteryAlerts = c) } }

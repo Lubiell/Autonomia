@@ -32,7 +32,7 @@ tap_first() {
 }
 
 echo "== instala (com permissões concedidas)"
-adb install -r -g "$APK" >/dev/null
+timeout 300 adb install -r -g "$APK" >/dev/null || fail "a instalação falhou ou travou"
 adb logcat -c
 
 echo "== abre a tela inicial"
@@ -49,10 +49,15 @@ echo "== o botão do capacete (VOICE_COMMAND) chega na Central V6?"
 if [ "$SDK" -ge 24 ]; then
   voice=$(adb shell cmd package query-activities -a android.intent.action.VOICE_COMMAND)
 else
-  # o dumpsys do próprio pacote só lista o filtro se ele existir
-  pkgdump=$(adb shell dumpsys package "$PKG")
+  # O dumpsys do próprio pacote só lista o filtro se ele existir. No Android 6 a saída
+  # longa às vezes chega cortada pelo adb shell: grava no aparelho, puxa e tenta 3 vezes.
   voice=""
-  grep -q "android.intent.action.VOICE_COMMAND" <<<"$pkgdump" && voice="$PKG"
+  for _ in 1 2 3; do
+    adb shell "dumpsys package $PKG > /data/local/tmp/pkg.txt"
+    adb pull /data/local/tmp/pkg.txt "$OUT/dumpsys-package.txt" >/dev/null || true
+    if grep -q "android.intent.action.VOICE_COMMAND" "$OUT/dumpsys-package.txt" 2>/dev/null; then voice="$PKG"; break; fi
+    sleep 3
+  done
 fi
 grep -q "$PKG" <<<"$voice" || fail "VoiceCommandActivity não aparece como opção de comando de voz"
 adb shell am start -W -a android.intent.action.VOICE_COMMAND -n "$PKG/.voice.VoiceCommandActivity" >/dev/null
@@ -80,6 +85,32 @@ grep -q "isForeground=true" <<<"$services" || fail "serviço do Modo viagem não
 shot 06-modo-viagem
 alive || fail "o app fechou ao ligar o Modo viagem"
 
+# Com senha e tela apagada: o botão do capacete (VOICE_COMMAND) tem que abrir o assistente
+# por cima do bloqueio, e o Modo viagem tem que continuar rodando.
+if [ "$SDK" -ge 28 ]; then
+  echo "== tela bloqueada com senha"
+  adb shell locksettings set-pin 1234 >/dev/null || fail "não consegui pôr senha no emulador"
+  adb shell input keyevent 223  # apaga a tela, como o botão de energia
+  sleep 6
+  adb shell am start -a android.intent.action.VOICE_COMMAND -n "$PKG/.voice.VoiceCommandActivity" >/dev/null
+  sleep 4
+  shot 07-bloqueado-assistente
+  acts=$(adb shell dumpsys activity activities)
+  grep -q "ResumedActivity.*VoiceCommandActivity" <<<"$acts" || fail "o assistente não abriu por cima da tela bloqueada"
+  sleep 20  # sem fala, o assistente responde e fecha sozinho
+  logs=$(adb logcat -d -s CentralV6)
+  grep -q "tela bloqueada" <<<"$logs" || fail "o assistente não rodou com a tela bloqueada"
+  grep -E "tela bloqueada|Reconhecimento|Não ouvi|Microfone" <<<"$logs" | tail -4 || true
+  services=$(adb shell dumpsys activity services "$PKG")
+  grep -q "isForeground=true" <<<"$services" || fail "o Modo viagem parou com a tela bloqueada"
+  alive || fail "o app fechou com a tela bloqueada"
+  adb shell locksettings clear --old 1234 >/dev/null || true
+  adb shell input keyevent 224
+  adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
+else
+  echo "== tela bloqueada: pulado (o adb do Android $SDK não põe senha)"
+fi
+
 echo "== erros fatais no log?"
 adb logcat -d > "$OUT/logcat.txt"
 if grep -E "FATAL EXCEPTION|ANR in $PKG" -A 12 "$OUT/logcat.txt" | grep -q "$PKG"; then
@@ -87,4 +118,4 @@ if grep -E "FATAL EXCEPTION|ANR in $PKG" -A 12 "$OUT/logcat.txt" | grep -q "$PKG
   fail "travamento no log"
 fi
 grep "CentralV6" "$OUT/logcat.txt" > "$OUT/eventos-do-app.txt" || true
-echo "OK: telas abriram, assistente e Modo viagem rodaram sem travar"
+echo "OK: telas abriram, assistente e Modo viagem rodaram sem travar (também com a tela bloqueada, no Android 9+)"
