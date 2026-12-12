@@ -1,7 +1,7 @@
 name: central-moto-v6
 
 # App Android da Central V6 (ferramentas/central-moto-v6): testes, lint, APK e
-# teste de fumaça em emuladores Android 6, 14 e 16. Só roda quando o app muda.
+# teste de fumaça em emuladores Android 6, 12 e 16. Só roda quando o app muda.
 on:
   push:
     branches: [main]
@@ -50,8 +50,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 23 = Android 6.0 (mínimo do app), 34 = Android 14, 36 = Android 16 (mais novo).
-        api: [23, 34, 36]
+        # 23 = Android 6.0 (mínimo do app), 31 = Android 12 (celular do usuário), 36 = Android 16 (mais novo).
+        api: [23, 31, 36]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Libera KVM para o emulador

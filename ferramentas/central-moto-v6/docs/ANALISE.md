@@ -93,17 +93,18 @@ Segundo manuais da família V6 [Provável, varia por firmware]:
 8. **APIs de chamada obsoletas.** `acceptRingingCall`/`endCall` ainda funcionam, mas o Google as marcou como obsoletas. Se um Android futuro as retirar, a saída é a Central virar o app de telefone padrão (bem mais complexo).
 9. **Reconhecimento de voz** usa o serviço do Android (normalmente o Google). Offline só funciona se o pacote pt-BR estiver baixado.
 
-## 5b. O seu celular: Samsung com Android 14 (Etapa 2)
+## 5b. O seu celular: Samsung Galaxy A21s, Android 12, One UI 4.1 (Etapa 2)
 
 | Ponto | Efeito | O que fazer |
 |---|---|---|
-| Android 14 | serviço em primeiro plano precisa declarar o tipo e ter a permissão de Bluetooth | já atendido (tipo `connectedDevice`); o teste do CI roda justamente num emulador Android 14 |
-| APK fora da Play Store (Android 13+) | "acesso a notificações" aparece bloqueado como **Configuração restrita** | Informações do app → ⋮ → **Permitir configurações restritas**; o app mostra a instrução |
+| Android 12 | permissão "Dispositivos próximos" (Bluetooth) pedida na tela; o A21s não recebe mais versões novas do Android | já atendido; o app instala do Android 6.0 em diante e o CI testa em emuladores Android 6, 12 e 16 |
+| Primeira tentativa de instalação | o APK com mínimo Android 14 deu "Ocorreu um problema ao analisar o pacote" | resolvido: mínimo de volta para Android 6.0 |
+| "Configuração restrita" | só existe do Android 13 em diante: **não afeta o A21s** | o app só mostra a instrução no 13+ |
+| Aparelho de entrada (Exynos 850, 3–4 GB de RAM) | a One UI fecha apps em segundo plano com mais força | Bateria → **Sem restrições** é obrigatório para o Modo viagem |
 | One UI: suspensão de apps | a Samsung fecha apps em segundo plano e pode derrubar o Modo viagem | Informações do app → Bateria → **Sem restrições**; o app mostra o status e um atalho |
 | Assistente padrão (Bixby ou Google) | pode "pegar" o botão do capacete antes da Central V6 [A testar] | Configurações → Aplicativos → Escolher aplicativos padrão → Aplicativo de assistente digital → **Nenhum** |
 | Voz (TTS) | a Samsung usa o próprio motor de voz; o português costuma vir instalado | se a voz sair em inglês: Configurações → Gerenciamento geral → Saída de texto para voz |
 | Reconhecimento de voz | usa o serviço do Google ("Serviços de fala do Google") | para funcionar sem internet, baixe o português offline nesse serviço |
-| Modelo exato | ainda não sei (ex.: A54, S23) | ajuda a interpretar o diagnóstico; não muda o código |
 
 ## 6. Arquitetura
 
@@ -130,7 +131,7 @@ Segundo manuais da família V6 [Provável, varia por firmware]:
 | Etapa | Conteúdo | Situação |
 |---|---|---|
 | 1 | Análise do V6 Plus | feita (este documento); falta confirmar o mapa no capacete |
-| 2 | Análise do smartphone | feita: Samsung com Android 14 (seção 5b) |
+| 2 | Análise do smartphone | feita: Galaxy A21s, Android 12 (seção 5b) |
 | 3 | Arquitetura | feita (seção 6) |
 | 4 | Bluetooth, música, chamadas | **v0.1 feita**: compila, testes passam; falta teste no capacete |
 | 5 | Assistente de voz | núcleo feito; refinar depois do teste real |
