@@ -4,7 +4,6 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
-import android.os.Build
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import app.centralv6.core.EventLog
@@ -30,8 +29,7 @@ class Speaker(context: Context) : TextToSpeech.OnInitListener {
     private val waiters = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
     private val counter = AtomicInteger()
     private val active = AtomicInteger()
-    private var focusRequest: Any? = null // AudioFocusRequest (8.0+) ou o listener da API antiga
-    private val legacyFocusListener = AudioManager.OnAudioFocusChangeListener { }
+    private var focusRequest: AudioFocusRequest? = null
 
     override fun onInit(status: Int) {
         if (status != TextToSpeech.SUCCESS) {
@@ -88,24 +86,13 @@ class Speaker(context: Context) : TextToSpeech.OnInitListener {
     }
 
     private fun requestFocus(attrs: AudioAttributes) {
-        if (Build.VERSION.SDK_INT >= 26) {
-            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attrs).build()
-            focusRequest = req
-            audio.requestAudioFocus(req)
-        } else {
-            val stream = if (attrs.usage == AudioAttributes.USAGE_VOICE_COMMUNICATION) AudioManager.STREAM_VOICE_CALL else AudioManager.STREAM_MUSIC
-            focusRequest = legacyFocusListener
-            @Suppress("DEPRECATION")
-            audio.requestAudioFocus(legacyFocusListener, stream, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-        }
+        val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attrs).build()
+        focusRequest = req
+        audio.requestAudioFocus(req)
     }
 
     private fun abandonFocus() {
-        when (val f = focusRequest) {
-            null -> {}
-            is AudioManager.OnAudioFocusChangeListener -> @Suppress("DEPRECATION") audio.abandonAudioFocus(f)
-            else -> if (Build.VERSION.SDK_INT >= 26) audio.abandonAudioFocusRequest(f as AudioFocusRequest)
-        }
+        focusRequest?.let { audio.abandonAudioFocusRequest(it) }
         focusRequest = null
     }
 }

@@ -28,11 +28,6 @@ class CallManager(private val context: Context, private val settings: Settings) 
     private val _status = MutableStateFlow(Status())
     val status: StateFlow<Status> = _status
 
-    /** Android 8.0+ deixa um app comum atender; antes, só o botão do capacete (HFP). */
-    val canAnswer get() = Build.VERSION.SDK_INT >= 26
-    /** Android 9.0+ deixa um app comum encerrar/recusar; antes, só o botão do capacete. */
-    val canEndCall get() = Build.VERSION.SDK_INT >= 28
-
     /** Recusada por comando nosso: não anunciar como "chamada perdida". */
     @Volatile var rejectedByUser = false
 
@@ -54,7 +49,7 @@ class CallManager(private val context: Context, private val settings: Settings) 
     @SuppressLint("MissingPermission")
     @Suppress("DEPRECATION") // obsoleto desde o Android 10, mas sem substituto para apps que não são o discador.
     fun answer(): Boolean {
-        if (!canAnswer || !Permissions.granted(context, Manifest.permission.ANSWER_PHONE_CALLS)) return false
+        if (!Permissions.granted(context, Manifest.permission.ANSWER_PHONE_CALLS)) return false
         return runCatching { telecom.acceptRingingCall(); true }.getOrDefault(false)
     }
 
@@ -62,7 +57,7 @@ class CallManager(private val context: Context, private val settings: Settings) 
     @SuppressLint("MissingPermission")
     @Suppress("DEPRECATION") // endCall está marcado como obsoleto, mas segue sendo a única API pública para apps comuns.
     fun endCall(): Boolean {
-        if (!canEndCall || !Permissions.granted(context, Manifest.permission.ANSWER_PHONE_CALLS)) return false
+        if (Build.VERSION.SDK_INT < 28 || !Permissions.granted(context, Manifest.permission.ANSWER_PHONE_CALLS)) return false
         if (phase() == Phase.RINGING) rejectedByUser = true
         return runCatching { telecom.endCall() }.getOrDefault(false)
     }

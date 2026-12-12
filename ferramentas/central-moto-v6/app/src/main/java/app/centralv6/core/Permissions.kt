@@ -19,7 +19,7 @@ object Permissions {
         add(Item(Manifest.permission.RECORD_AUDIO, "Ouvir seus comandos de voz"))
         add(Item(Manifest.permission.READ_PHONE_STATE, "Saber quando o telefone toca"))
         add(Item(Manifest.permission.READ_CALL_LOG, "Saber o número de quem liga e rediscar"))
-        if (Build.VERSION.SDK_INT >= 26) add(Item(Manifest.permission.ANSWER_PHONE_CALLS, "Atender e encerrar ligações por voz"))
+        add(Item(Manifest.permission.ANSWER_PHONE_CALLS, "Atender e encerrar ligações por voz"))
         add(Item(Manifest.permission.CALL_PHONE, "Fazer ligações por voz"))
         add(Item(Manifest.permission.READ_CONTACTS, "Encontrar o contato pelo nome"))
         if (Build.VERSION.SDK_INT >= 33) add(Item(Manifest.permission.POST_NOTIFICATIONS, "Mostrar o aviso do Modo viagem"))

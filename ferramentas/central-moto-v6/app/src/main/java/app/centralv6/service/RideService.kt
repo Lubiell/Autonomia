@@ -11,7 +11,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.BatteryManager
-import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -65,10 +64,8 @@ class RideService : Service() {
     override fun onCreate() {
         super.onCreate()
         startedAt = System.currentTimeMillis()
-        if (Build.VERSION.SDK_INT >= 26) {
-            getSystemService(NotificationManager::class.java)
-                .createNotificationChannel(NotificationChannel(CHANNEL, "Modo viagem", NotificationManager.IMPORTANCE_LOW))
-        }
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Modo viagem", NotificationManager.IMPORTANCE_LOW))
         // Android 14+: sem a permissão de Bluetooth, este tipo de serviço é recusado. Não trava: só não liga.
         val ok = runCatching {
             ServiceCompat.startForeground(this, 1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
