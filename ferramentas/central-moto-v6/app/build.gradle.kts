@@ -10,9 +10,9 @@ android {
 
     defaultConfig {
         applicationId = "app.centralv6"
-        // Android 14 em diante, a pedido do usuário (celular dele: Samsung, Android 14).
-        // O suporte desde o Android 6.0 está no histórico do Git ("ponto de restauração").
-        minSdk = 34
+        // Android 6.0: o mínimo das bibliotecas AndroidX (activity 1.12). Funções que só existem em
+        // versões mais novas têm alternativa ou avisam por voz (ver docs/ANALISE.md, seção 5c).
+        minSdk = 23
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"

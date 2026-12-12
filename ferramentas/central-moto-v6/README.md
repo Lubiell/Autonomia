@@ -25,7 +25,7 @@ Ainda **não** tem: navegação GPS, WhatsApp, previsão do tempo, modo silênci
    - Samsung: em Configurações → Aplicativos → Central V6 → Bateria, escolha **Sem restrições**, para o Modo viagem não ser fechado com a tela desligada.
 4. Segure o botão verde do capacete. Se o Android perguntar o app, escolha **Central V6 → Sempre**.
 
-Requisitos: **Android 14 ou mais novo** (testado no CI em emuladores Android 14, 15 e 16). O suporte desde o Android 6.0 ficou pronto no histórico do Git (commit "ponto de restauração") e volta com um `git revert`, se for preciso. O reconhecimento de voz usa o serviço do Google. Para funcionar sem internet, baixe "Português (Brasil)" em Configurações → Google → Voz → Reconhecimento offline (o caminho varia por marca).
+Requisitos: Android 8.0 ou mais novo. O reconhecimento de voz usa o serviço do Google. Para funcionar sem internet, baixe "Português (Brasil)" em Configurações → Google → Voz → Reconhecimento offline (o caminho varia por marca).
 
 ## Compilar (para desenvolvedor)
 

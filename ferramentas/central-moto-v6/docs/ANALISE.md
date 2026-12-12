@@ -97,7 +97,7 @@ Segundo manuais da família V6 [Provável, varia por firmware]:
 
 | Ponto | Efeito | O que fazer |
 |---|---|---|
-| Android 14 | é o **mínimo do app** (Android 14, 15, 16 e seguintes); o serviço em primeiro plano precisa declarar o tipo e ter a permissão de Bluetooth | já atendido (tipo `connectedDevice`); o CI testa em emuladores Android 14, 15 e 16 |
+| Android 14 | serviço em primeiro plano precisa declarar o tipo e ter a permissão de Bluetooth | já atendido (tipo `connectedDevice`); o teste do CI roda justamente num emulador Android 14 |
 | APK fora da Play Store (Android 13+) | "acesso a notificações" aparece bloqueado como **Configuração restrita** | Informações do app → ⋮ → **Permitir configurações restritas**; o app mostra a instrução |
 | One UI: suspensão de apps | a Samsung fecha apps em segundo plano e pode derrubar o Modo viagem | Informações do app → Bateria → **Sem restrições**; o app mostra o status e um atalho |
 | Assistente padrão (Bixby ou Google) | pode "pegar" o botão do capacete antes da Central V6 [A testar] | Configurações → Aplicativos → Escolher aplicativos padrão → Aplicativo de assistente digital → **Nenhum** |
