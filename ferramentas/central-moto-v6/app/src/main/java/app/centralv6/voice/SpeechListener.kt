@@ -12,21 +12,28 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Reconhecimento de fala em pt-BR pelo serviço de voz do Android (normalmente o Google).
- * Pede modo offline quando o pacote de idioma está baixado no aparelho.
+ * Deixa o serviço escolher entre online e offline: pedir "só offline" falha quando o
+ * pacote de português não está baixado no celular.
  * Deve ser usado na thread principal.
  */
 class SpeechListener(private val context: Context) {
     fun available() = SpeechRecognizer.isRecognitionAvailable(context)
 
+    /** Último erro do reconhecedor (null = sem erro). 12/13 = idioma indisponível no serviço. */
+    var lastError: Int? = null
+        private set
+
     /** Devolve as alternativas reconhecidas (a mais provável primeiro) ou lista vazia. */
     suspend fun listen(timeoutMs: Long = 10_000): List<String> {
         val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
         val result = CompletableDeferred<List<String>>()
+        lastError = null
         recognizer.setRecognitionListener(object : RecognitionListener {
             override fun onResults(results: Bundle?) {
                 result.complete(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty())
             }
             override fun onError(error: Int) {
+                lastError = error
                 if (error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
                     EventLog.add("Reconhecimento de voz: erro $error")
                 }
@@ -44,7 +51,6 @@ class SpeechListener(private val context: Context) {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         }
         return try {
             recognizer.startListening(intent)

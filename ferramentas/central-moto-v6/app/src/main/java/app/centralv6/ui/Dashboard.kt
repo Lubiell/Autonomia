@@ -98,7 +98,7 @@ fun Dashboard(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatusTile(
                     "Intercomunicador",
-                    headset.hfpDevice ?: headset.a2dpDevice ?: if (!headset.permission) "sem permissão" else "desconectado",
+                    headset.hfpDevice ?: headset.a2dpDevice ?: if (!headset.permission) "sem permissão" else "não conectado",
                     headset.connected,
                     detail = listOfNotNull(
                         if (headset.hfpDevice != null) "chamadas" else null,
@@ -202,7 +202,8 @@ fun Dashboard(
                 Spacer(Modifier.height(8.dp))
                 if (!notifAccess) {
                     Text("Acesso a notificações: necessário para ler a música atual.", color = Palette.text, fontSize = 15.sp)
-                    Text(
+                    // "Configuração restrita" só existe do Android 13 em diante.
+                    if (android.os.Build.VERSION.SDK_INT >= 33) Text(
                         "Se aparecer \"Configuração restrita\" (APK instalado fora da Play Store): abra Informações do app > ⋮ (canto superior) > Permitir configurações restritas, e tente de novo.",
                         color = Palette.muted, fontSize = 13.sp,
                     )

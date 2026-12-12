@@ -62,7 +62,9 @@ sleep 20  # sem fala, o assistente responde e fecha sozinho
 echo "== liga o Modo viagem pela chave da tela"
 adb shell am start -W -n "$PKG/.ui.MainActivity" >/dev/null
 sleep 2
-adb shell input swipe 500 400 500 1800 200; sleep 1   # volta ao topo
+# volta ao topo: um arrasto só não basta (o painel é comprido)
+for _ in 1 2 3 4 5; do adb shell input swipe 500 500 500 1900 150; done
+sleep 1
 tap_first 'checkable="true"'
 sleep 4
 services=$(adb shell dumpsys activity services "$PKG")

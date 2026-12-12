@@ -112,8 +112,14 @@ class VoiceCommandActivity : ComponentActivity() {
             status.value = "Ouvindo…"
             val options = listener.listen()
             if (options.isEmpty()) {
-                status.value = "Não ouvi"
-                app.speaker.speakAndWait("Não ouvi nada.", route)
+                // 12 = idioma não suportado, 13 = idioma indisponível (pacote não baixado e sem internet).
+                if (listener.lastError == 12 || listener.lastError == 13) {
+                    status.value = "Português indisponível no reconhecimento de voz"
+                    app.speaker.speakAndWait("O reconhecimento de voz em português não está disponível. Confira a internet ou baixe o português no serviço de voz do Google.", route)
+                } else {
+                    status.value = "Não ouvi"
+                    app.speaker.speakAndWait("Não ouvi nada.", route)
+                }
                 return
             }
             heard.value = "“${options.first()}”"
