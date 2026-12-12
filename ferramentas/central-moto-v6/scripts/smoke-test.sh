@@ -49,10 +49,15 @@ echo "== o botão do capacete (VOICE_COMMAND) chega na Central V6?"
 if [ "$SDK" -ge 24 ]; then
   voice=$(adb shell cmd package query-activities -a android.intent.action.VOICE_COMMAND)
 else
-  # o dumpsys do próprio pacote só lista o filtro se ele existir
-  pkgdump=$(adb shell dumpsys package "$PKG")
+  # O dumpsys do próprio pacote só lista o filtro se ele existir. No Android 6 a saída
+  # longa às vezes chega cortada pelo adb shell: grava no aparelho, puxa e tenta 3 vezes.
   voice=""
-  grep -q "android.intent.action.VOICE_COMMAND" <<<"$pkgdump" && voice="$PKG"
+  for _ in 1 2 3; do
+    adb shell "dumpsys package $PKG > /data/local/tmp/pkg.txt"
+    adb pull /data/local/tmp/pkg.txt "$OUT/dumpsys-package.txt" >/dev/null || true
+    if grep -q "android.intent.action.VOICE_COMMAND" "$OUT/dumpsys-package.txt" 2>/dev/null; then voice="$PKG"; break; fi
+    sleep 3
+  done
 fi
 grep -q "$PKG" <<<"$voice" || fail "VoiceCommandActivity não aparece como opção de comando de voz"
 adb shell am start -W -a android.intent.action.VOICE_COMMAND -n "$PKG/.voice.VoiceCommandActivity" >/dev/null
