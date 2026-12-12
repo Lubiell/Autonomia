@@ -1,0 +1,55 @@
+package app.centralv6.voice
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class CommandParserTest {
+    private fun p(s: String) = CommandParser.parse(s)
+
+    @Test fun exemplosDoPedido() {
+        assertEquals(Command.Call("joao"), p("Oi assistente, ligar para João."))
+        assertEquals(Command.Call("minha esposa"), p("Oi assistente, ligar para minha esposa."))
+        assertEquals(Command.HangUp, p("Cancelar ligação."))
+        assertEquals(Command.PlaySearch(null, playlist = true), p("Tocar minha playlist."))
+        assertEquals(Command.Next, p("Próxima música."))
+        assertEquals(Command.Previous, p("Voltar música."))
+        assertEquals(Command.VolumeUp, p("Aumentar volume."))
+        assertEquals(Command.VolumeDown, p("Diminuir volume."))
+        assertEquals(Command.WhoIsCalling, p("Quem está ligando?"))
+        assertEquals(Command.Battery, p("Quanto está a bateria do celular?"))
+    }
+
+    @Test fun variacoesFaladas() {
+        assertEquals(Command.Call("joao"), p("liga pro João"))
+        assertEquals(Command.Call("maria silva"), p("chamar Maria Silva"))
+        assertEquals(Command.Redial, p("ligar de novo"))
+        assertEquals(Command.Redial, p("rediscar"))
+        assertEquals(Command.Answer, p("atender"))
+        assertEquals(Command.Reject, p("recusar chamada"))
+        assertEquals(Command.Pause, p("pausar música"))
+        assertEquals(Command.Pause, p("pausa"))
+        assertEquals(Command.Play, p("tocar música"))
+        assertEquals(Command.Play, p("continuar"))
+        assertEquals(Command.Next, p("pular"))
+        assertEquals(Command.NowPlaying, p("que música é essa"))
+        assertEquals(Command.NowPlaying, p("o que está tocando"))
+        assertEquals(Command.PlaySearch("rock nacional", playlist = true), p("tocar a playlist rock nacional"))
+        assertEquals(Command.PlaySearch("legiao urbana", playlist = false), p("tocar Legião Urbana"))
+        assertEquals(Command.Cancel, p("cancelar"))
+    }
+
+    @Test fun naDuvidaNaoFazNada() {
+        assertEquals(Command.Unknown("ligar"), p("ligar"))
+        assertEquals(Command.Unknown("oi assistente"), p("oi assistente"))
+        assertEquals(Command.Unknown("qual é a próxima cidade?"), p("qual é a próxima cidade?"))
+        assertEquals(Command.Unknown(""), p(""))
+    }
+
+    @Test fun confirmacao() {
+        assertEquals(Confirmation.YES, CommandParser.parseConfirmation("Sim"))
+        assertEquals(Confirmation.YES, CommandParser.parseConfirmation("pode ligar"))
+        assertEquals(Confirmation.NO, CommandParser.parseConfirmation("não"))
+        assertEquals(Confirmation.NO, CommandParser.parseConfirmation("não, cancela"))
+        assertEquals(Confirmation.UNKNOWN, CommandParser.parseConfirmation("talvez"))
+    }
+}

@@ -2,6 +2,9 @@
 
 O que mudou no Autonomia, por data. Para atualizar uma instalação, rode o instalador de novo (`install.sh` ou `install.ps1`). O motivo de cada adoção ou recusa está em `.claude/skills/discover-resources/decisoes.md`.
 
+## 2026-12-11
+- Ferramenta `ferramentas/central-moto-v6/`: app Android (Kotlin, Jetpack Compose) que usa o celular como central do intercomunicador de capacete V6 Plus Riders. Versão 0.1: painel escuro, controle de música, chamadas pelo nome com confirmação, anúncio de quem liga, Modo viagem e assistente de voz em pt-BR acionado pelo botão do capacete (HFP `AT+BVRA` → `ACTION_VOICE_COMMAND`). Análise técnica em `docs/ANALISE.md`. Workflow `central-moto-v6.yml`: testes, lint, APK e teste de fumaça em emuladores Android 6, 12 e 16. App para Android 6.0 ou mais novo. Ainda não testado no capacete real.
+
 ## 2026-12-02
 - Hook `snip.sh`: com o [snip](https://github.com/edouard-claude/snip) v0.27.0 (MIT) instalado, a saída de comandos de leitura e de teste chega resumida ao Claude, com erro e código de saída intactos. Só passam comandos de uma lista de leitura/teste: o snip libera sozinho os comandos que conhece (inclusive `git push` e `curl`, que o `settings.json` manda perguntar) e troca o `git diff` por um resumo sem conteúdo. Sem o snip, o hook não faz nada; `AUTONOMIA_SNIP=off` desliga. Teste `tests/snip.test.sh` no CI. O instalador avisa se o snip falta.
 - Skill `revisao-ceo`: revisão de dono do negócio antes de construir — premissa, o que já existe, rumo de 12 meses e modo de escopo (expandir, seletivo, manter, reduzir), sem mudar escopo sem ok. `melhorar-projeto` a chama em pedidos de rumo e prioridade. Ideia do `/plan-ceo-review` do garrytan/gstack (MIT), enxuta; o gstack em si não foi instalado (binários próprios, telemetria e filosofia de escopo máximo, contrária à regra de menor alteração).

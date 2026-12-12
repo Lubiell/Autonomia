@@ -1,0 +1,65 @@
+package app.centralv6.core
+
+import android.content.Context
+import app.centralv6.calls.Contact
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Preferências do usuário, guardadas só no aparelho. */
+class Settings(context: Context) {
+    private val prefs = context.getSharedPreferences("central_v6", Context.MODE_PRIVATE)
+
+    data class Values(
+        val confirmCalls: Boolean = true,
+        val announceCaller: Boolean = true,
+        val resumeMusicAfterCall: Boolean = true,
+        val batteryAlerts: Boolean = true,
+        val announceTrack: Boolean = false,
+        val musicPackage: String = "",
+        val favoritePlaylist: String = "",
+        val favorites: List<Contact> = emptyList(),
+    )
+
+    private val _values = MutableStateFlow(load())
+    val values: StateFlow<Values> = _values
+    val current: Values get() = _values.value
+
+    fun update(transform: (Values) -> Values) {
+        val v = transform(current)
+        val favs = JSONArray()
+        v.favorites.forEach { favs.put(JSONObject().put("name", it.name).put("number", it.number).put("alias", it.alias ?: "")) }
+        prefs.edit()
+            .putBoolean("confirmCalls", v.confirmCalls)
+            .putBoolean("announceCaller", v.announceCaller)
+            .putBoolean("resumeMusicAfterCall", v.resumeMusicAfterCall)
+            .putBoolean("batteryAlerts", v.batteryAlerts)
+            .putBoolean("announceTrack", v.announceTrack)
+            .putString("musicPackage", v.musicPackage)
+            .putString("favoritePlaylist", v.favoritePlaylist)
+            .putString("favorites", favs.toString())
+            .apply()
+        _values.value = v
+    }
+
+    private fun load(): Values {
+        val favs = runCatching {
+            val arr = JSONArray(prefs.getString("favorites", "[]"))
+            (0 until arr.length()).map {
+                val o = arr.getJSONObject(it)
+                Contact(o.getString("name"), o.getString("number"), o.optString("alias").ifBlank { null })
+            }
+        }.getOrDefault(emptyList())
+        return Values(
+            confirmCalls = prefs.getBoolean("confirmCalls", true),
+            announceCaller = prefs.getBoolean("announceCaller", true),
+            resumeMusicAfterCall = prefs.getBoolean("resumeMusicAfterCall", true),
+            batteryAlerts = prefs.getBoolean("batteryAlerts", true),
+            announceTrack = prefs.getBoolean("announceTrack", false),
+            musicPackage = prefs.getString("musicPackage", "") ?: "",
+            favoritePlaylist = prefs.getString("favoritePlaylist", "") ?: "",
+            favorites = favs,
+        )
+    }
+}

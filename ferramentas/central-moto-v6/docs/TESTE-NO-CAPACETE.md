@@ -1,0 +1,30 @@
+# Teste no capacete (uns 20 minutos, com a moto parada)
+
+Este teste confirma o que o seu V6 Plus Riders manda para o celular. Os manuais da família V6 divergem; só o seu aparelho responde.
+
+**Antes:** instale o APK, abra a Central V6, toque em **Conceder permissões** e em **Liberar acesso a notificações**. Pareie o capacete normalmente (segure o botão Moto até piscar vermelho/azul). Deixe o Spotify ou o YouTube Music tocando. No Samsung, confira que a seção **Configuração** do app mostra os três itens com ✔: permissões, acesso a notificações e bateria sem restrições. Na tela inicial, role até **Diagnóstico** e toque em **limpar**.
+
+Faça uma ação por vez, olhe o Diagnóstico e anote o resultado. Se puder, mande um print do Diagnóstico depois de cada bloco.
+
+| # | Ação no capacete | O que deve aparecer no Diagnóstico | Resultado |
+|---|---|---|---|
+| 1 | Ligar o capacete com o Bluetooth do celular ligado | `HFP (chamadas): … conectado` e `A2DP (música): … conectado` | |
+| 2 | Toque curto no botão verde com música tocando | `Música: pausada`; toque de novo: `Música: tocando` | |
+| 3 | Segurar **+** ~2 s | `Faixa: …` com outra música (anote se avançou ou voltou) | |
+| 4 | Segurar **−** ~2 s | `Faixa: …` (anote o sentido) | |
+| 5 | Toque em + e − | volume muda; o Diagnóstico não registra (normal) | |
+| 6 | **Segurar o botão verde ~2 s, sem chamada** | **Esperado:** `Assistente acionado (botão do intercomunicador…)`. Se o Android perguntar o app, escolha **Central V6 → Sempre**. Se abrir o Google Assistente, veja a nota abaixo. Se rediscar, anote. | |
+| 7 | Depois de "Pode falar", dizer "próxima música" | `Microfone do capacete aberto (SCO)`, `Ouvido: próxima música`, `Comando: Next` | |
+| 8 | Repetir o 6 e dizer "quanto está a bateria" | resposta falada no capacete | |
+| 9 | Dois toques rápidos no verde | anote: rediscar? assistente? nada? | |
+| 10 | Peça para alguém te ligar, com o **Modo viagem** ligado | `Chamada recebida`; ouvir "Ligação de [nome]" no capacete | |
+| 11 | Toque no verde para atender, toque de novo para desligar | `Ligação em andamento` → `Ligação encerrada` → `Música retomada…` (se tocava) | |
+| 12 | Nova ligação: segurar o verde ~2 s | recusa: `Ligação encerrada` | |
+| 13 | Ligação sem atender | `Chamada perdida` e aviso falado | |
+| 14 | Assistente: "ligar para [nome de um contato]" → "sim" | pede confirmação e liga | |
+| 15 | Desligar o capacete com o Modo viagem ativo | `Intercomunicador desconectado…` e aviso pelo alto-falante do celular | |
+| 16 | Botões B, C, D, E e Moto (toque curto) | provavelmente nada no Diagnóstico: são do intercom entre capacetes | |
+
+**Se o item 6 abrir o Bixby ou o Google Assistente em vez da Central V6 (Samsung):** Configurações → Aplicativos → Escolher aplicativos padrão → **Aplicativo de assistente digital** → "Nenhum", e teste de novo. Em alguns celulares o diálogo "abrir com" só aparece se houver mais de um app de voz. Anote o modelo do celular e o que aconteceu.
+
+**Se o item 6 não registrar nada:** o firmware do seu V6 pode não enviar o comando de assistente. A alternativa é acionar a Central V6 por outro caminho (por exemplo, dois toques no verde, se ele mandar rediscagem). Isso será decidido com o resultado deste teste.

@@ -1,0 +1,60 @@
+# Central V6 — central de controle para o intercomunicador V6 Plus Riders
+
+App Android (Kotlin) que transforma o celular numa central para o intercomunicador de capacete V6 Plus Riders. Faz chamadas pelo nome, anuncia quem liga, controla música e tem um assistente de voz em português que você aciona **segurando o botão verde do capacete**.
+
+> **Versão 0.1 (Etapas 4 e 5 da proposta).** Compila, os testes automáticos passam e o app abre no emulador. **Ainda não foi testada num V6 Plus real.** Faça o roteiro de [docs/TESTE-NO-CAPACETE.md](docs/TESTE-NO-CAPACETE.md) com a moto parada antes de usar na estrada.
+
+- Análise técnica completa (o que o V6 permite, limites, permissões, arquitetura, plano): [docs/ANALISE.md](docs/ANALISE.md)
+
+## O que funciona nesta versão
+
+- **Painel** escuro com botões grandes: status do capacete (chamadas/música/microfone), Bluetooth, bateria, música atual com ⏮ ⏯ ⏭ e volume, favoritos, rediscar.
+- **Assistente de voz** (botão do capacete ou da tela): "próxima música", "voltar música", "pausar", "tocar", "aumentar/diminuir volume", "que música é essa", "tocar minha playlist", "tocar a playlist rock", "ligar para João", "ligar para minha esposa" (apelido de favorito), "rediscar", "atender", "recusar", "cancelar ligação", "quem está ligando", "quanto está a bateria", "cancelar".
+- **Segurança:** frase não entendida não executa nada. Com dois contatos parecidos, o app pergunta. Ligação só depois de você dizer "sim" (dá para desligar a confirmação).
+- **Modo viagem** (funciona com a tela desligada): anuncia quem liga, avisa chamada perdida, retoma a música após a ligação, avisa bateria fraca (20/10/5%) e queda do capacete, e informa a duração da viagem ao desligar.
+- **Diagnóstico:** mostra na tela tudo o que o capacete manda para o celular.
+
+Ainda **não** tem: navegação GPS, WhatsApp, previsão do tempo, modo silêncio e comandos personalizados (Etapa 6).
+
+## Instalar no celular (sem programar)
+
+1. Baixe o APK: no GitHub, abra **Actions → central-moto-v6**, entre na execução mais recente com ✔ e baixe o artefato **central-v6-apk** (vem em .zip; o arquivo dentro é `app-debug.apk`).
+2. No celular, abra o `app-debug.apk` e permita "instalar apps desconhecidos" para o navegador ou o gerenciador de arquivos.
+3. Abra a **Central V6** → **Conceder permissões** → **Liberar acesso a notificações** (ative "Central V6").
+   - Samsung / Android 13+: se aparecer **Configuração restrita**, vá em Configurações → Aplicativos → Central V6 → ⋮ (canto superior direito) → **Permitir configurações restritas**, e ative de novo.
+   - Samsung: em Configurações → Aplicativos → Central V6 → Bateria, escolha **Sem restrições**, para o Modo viagem não ser fechado com a tela desligada.
+4. Segure o botão verde do capacete. Se o Android perguntar o app, escolha **Central V6 → Sempre**.
+
+Requisitos: Android 6.0 ou mais novo (testado no CI em emuladores Android 6, 12 e 16; o celular de referência é um Galaxy A21s com Android 12). O reconhecimento de voz usa o serviço do Google. Para funcionar sem internet, baixe "Português (Brasil)" em Configurações → Google → Voz → Reconhecimento offline (o caminho varia por marca).
+
+## Compilar (para desenvolvedor)
+
+Requisitos: JDK 17 ou mais novo e Android SDK (platform 36). Crie `local.properties` com `sdk.dir=/caminho/do/android-sdk`, ou defina `ANDROID_HOME`.
+
+```bash
+./gradlew testDebugUnitTest   # testes do interpretador de comandos, contatos, bateria
+./gradlew lintDebug           # verificação do Android
+./gradlew assembleDebug       # gera app/build/outputs/apk/debug/app-debug.apk
+scripts/smoke-test.sh         # com um celular ou emulador ligado no adb: instala e testa as telas
+```
+
+O CI (`.github/workflows/central-moto-v6.yml`) roda tudo isso e um teste num emulador Android 14 a cada mudança, e publica o APK e as capturas de tela como artefatos.
+
+## Estrutura
+
+```
+app/src/main/java/app/centralv6/
+  bluetooth/HeadsetMonitor.kt     perfis HFP/A2DP, microfone do capacete
+  calls/                          atender/encerrar/ligar, agenda, anúncio de chamadas
+  media/                          música atual e controles (qualquer player compatível)
+  voice/                          tela do assistente, interpretador pt-BR, executor
+  speech/Speaker.kt               voz (TTS) abaixando a música
+  service/RideService.kt          Modo viagem
+  ui/                             painel (Jetpack Compose)
+app/src/test/                     testes unitários
+docs/                             análise técnica e roteiro de teste no capacete
+```
+
+## Privacidade
+
+Favoritos e preferências ficam só no celular. O app não envia nada para servidor próprio. O reconhecimento de voz é feito pelo serviço de voz do Android (normalmente o Google), como em qualquer assistente.

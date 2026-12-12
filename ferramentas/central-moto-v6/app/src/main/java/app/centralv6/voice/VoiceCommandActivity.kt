@@ -1,0 +1,187 @@
+package app.centralv6.voice
+
+import android.Manifest
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.lifecycleScope
+import app.centralv6.central
+import app.centralv6.core.EventLog
+import app.centralv6.core.Permissions
+import app.centralv6.speech.Speaker
+import app.centralv6.ui.CentralTheme
+import app.centralv6.ui.Palette
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+/**
+ * Tela do assistente. Abre quando você segura o botão de telefone do V6 Plus
+ * (se a Central V6 for o app escolhido para "comando de voz") ou pelo botão na tela.
+ * Fluxo: abre o microfone do capacete -> ouve -> executa -> responde -> fecha.
+ */
+class VoiceCommandActivity : ComponentActivity() {
+    private val status = mutableStateOf("Preparando…")
+    private val heard = mutableStateOf("")
+    private var session: Job? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (Build.VERSION.SDK_INT < 27) {
+            @Suppress("DEPRECATION")
+            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+        }
+        setContent {
+            CentralTheme {
+                Column(
+                    Modifier.fillMaxSize().background(Palette.bg).padding(24.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(status.value, color = Palette.accent, fontSize = 34.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(24.dp))
+                    Text(heard.value, color = Palette.text, fontSize = 24.sp, textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(48.dp))
+                    Button(
+                        onClick = { cancel() },
+                        modifier = Modifier.fillMaxWidth().height(72.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Palette.cardHigh, contentColor = Palette.text),
+                    ) { Text("Cancelar", fontSize = 22.sp) }
+                }
+            }
+        }
+        start(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (session?.isActive != true) start(intent)
+    }
+
+    private fun start(intent: Intent?) {
+        val origin = if (intent?.action == Intent.ACTION_VOICE_COMMAND) "botão do intercomunicador / comando de voz do sistema" else "tela do app"
+        EventLog.add("Assistente acionado ($origin)")
+        session = lifecycleScope.launch { run() }
+    }
+
+    private suspend fun run() {
+        val app = central
+        val listener = SpeechListener(this)
+        var route = Speaker.Route.MEDIA
+        try {
+            if (!Permissions.granted(this, Manifest.permission.RECORD_AUDIO)) {
+                status.value = "Sem permissão de microfone"
+                app.speaker.speakAndWait("Abra a Central V6 e libere o microfone.")
+                return
+            }
+            if (!listener.available()) {
+                status.value = "Reconhecimento de voz indisponível"
+                app.speaker.speakAndWait("O reconhecimento de voz do Android não está disponível.")
+                return
+            }
+            // Sempre tenta: numa abertura a frio o estado do HFP ainda não chegou, e o Android
+            // dá só 5 s para abrirmos o microfone depois do botão do capacete.
+            if (Permissions.bluetoothAllowed(this)) {
+                status.value = "Abrindo microfone do capacete…"
+                if (app.headset.openMic()) route = Speaker.Route.CALL
+                else EventLog.add("Microfone do capacete não abriu; usando o do celular")
+            }
+            val executor = CommandExecutor(this)
+            app.speaker.speakAndWait("Pode falar", route)
+            status.value = "Ouvindo…"
+            val options = listener.listen()
+            if (options.isEmpty()) {
+                // 12 = idioma não suportado, 13 = idioma indisponível (pacote não baixado e sem internet).
+                if (listener.lastError == 12 || listener.lastError == 13) {
+                    status.value = "Português indisponível no reconhecimento de voz"
+                    app.speaker.speakAndWait("O reconhecimento de voz em português não está disponível. Confira a internet ou baixe o português no serviço de voz do Google.", route)
+                } else {
+                    status.value = "Não ouvi"
+                    app.speaker.speakAndWait("Não ouvi nada.", route)
+                }
+                return
+            }
+            heard.value = "“${options.first()}”"
+            EventLog.add("Ouvido: ${options.joinToString(" | ")}")
+            val cmd = chooseCommand(options)
+
+            when (val outcome = executor.execute(cmd)) {
+                is Outcome.Say -> {
+                    status.value = outcome.text ?: "Feito"
+                    outcome.text?.let { app.speaker.speakAndWait(it, route) }
+                }
+                is Outcome.ConfirmCall -> {
+                    val c = outcome.contact
+                    val confirm = app.settings.current.confirmCalls
+                    var go = !confirm
+                    if (confirm) {
+                        status.value = "Ligar para ${c.name}?"
+                        app.speaker.speakAndWait("Ligar para ${c.name}? Diga sim ou não.", route)
+                        status.value = "Sim ou não?"
+                        val answer = listener.listen(6_000)
+                        EventLog.add("Confirmação ouvida: ${answer.joinToString(" | ")}")
+                        go = answer.map(CommandParser::parseConfirmation).firstOrNull { it != Confirmation.UNKNOWN } == Confirmation.YES
+                        if (!go) {
+                            status.value = "Ligação cancelada"
+                            app.speaker.speakAndWait("Ligação cancelada.", route)
+                        }
+                    }
+                    if (go) {
+                        status.value = "Ligando para ${c.name}"
+                        app.speaker.speakAndWait("Ligando para ${c.name}.", route)
+                        app.headset.closeMic()
+                        if (!executor.placeCall(c)) app.speaker.speak("Não consegui ligar. Confira a permissão de chamadas.")
+                    }
+                }
+            }
+        } finally {
+            app.headset.closeMic()
+            finish()
+        }
+    }
+
+    /**
+     * Comandos de chamada só valem se vierem da hipótese mais provável do reconhecimento.
+     * As alternativas de menor ranking só servem para comandos de música, que não fazem mal.
+     */
+    private fun chooseCommand(options: List<String>): Command {
+        val best = CommandParser.parse(options.first())
+        if (best !is Command.Unknown) return best
+        return options.drop(1).map(CommandParser::parse).firstOrNull { it.isMediaOnly() } ?: best
+    }
+
+    private fun Command.isMediaOnly() = when (this) {
+        Command.Play, Command.Pause, Command.Next, Command.Previous, Command.VolumeUp, Command.VolumeDown,
+        Command.NowPlaying, Command.Battery, is Command.PlaySearch -> true
+        else -> false
+    }
+
+    private fun cancel() {
+        session?.cancel()
+        central.speaker.stop()
+        central.headset.closeMic()
+        EventLog.add("Assistente cancelado na tela")
+        finish()
+    }
+}
