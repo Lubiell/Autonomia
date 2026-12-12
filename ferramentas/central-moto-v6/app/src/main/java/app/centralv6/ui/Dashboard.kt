@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -73,7 +74,9 @@ fun Dashboard(
     val picked by pickedContact.collectAsState()
 
     LazyColumn(
-        Modifier.fillMaxSize().background(Palette.bg).padding(horizontal = 16.dp),
+        // safeDrawingPadding: no Android 15+ a tela vai até as bordas; sem isso o topo
+        // (e a chave do Modo viagem) fica embaixo da barra de status.
+        Modifier.fillMaxSize().background(Palette.bg).safeDrawingPadding().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
@@ -97,7 +100,7 @@ fun Dashboard(
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatusTile(
-                    "Intercomunicador",
+                    "Capacete",
                     headset.hfpDevice ?: headset.a2dpDevice ?: if (!headset.permission) "sem permissão" else "não conectado",
                     headset.connected,
                     detail = listOfNotNull(

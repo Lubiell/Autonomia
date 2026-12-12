@@ -49,9 +49,10 @@ echo "== o botão do capacete (VOICE_COMMAND) chega na Central V6?"
 if [ "$SDK" -ge 24 ]; then
   voice=$(adb shell cmd package query-activities -a android.intent.action.VOICE_COMMAND)
 else
-  voice=$(adb shell dumpsys package "$PKG" | grep -A3 "android.intent.action.VOICE_COMMAND" || true)
-  voice="$voice $PKG" # o dumpsys do próprio pacote só lista o filtro se ele existir
-  adb shell dumpsys package "$PKG" | grep -q "VOICE_COMMAND" || voice=""
+  # o dumpsys do próprio pacote só lista o filtro se ele existir
+  pkgdump=$(adb shell dumpsys package "$PKG")
+  voice=""
+  grep -q "android.intent.action.VOICE_COMMAND" <<<"$pkgdump" && voice="$PKG"
 fi
 grep -q "$PKG" <<<"$voice" || fail "VoiceCommandActivity não aparece como opção de comando de voz"
 adb shell am start -W -a android.intent.action.VOICE_COMMAND -n "$PKG/.voice.VoiceCommandActivity" >/dev/null
