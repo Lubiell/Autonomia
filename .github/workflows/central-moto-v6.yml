@@ -90,6 +90,17 @@ jobs:
             sleep 5
           done
           if [ "$booted" != 1 ]; then echo "== log do emulador"; tail -80 "$LOG"; exit 1; fi
+          # O Android 6 do emulador reinicia o sistema logo depois do 1º boot (criptografia do
+          # /data); o app instalado antes disso some. Espera o system_server ficar o mesmo por 20 s.
+          ss() { adb shell "ps -A 2>/dev/null | grep system_server || ps | grep system_server" 2>/dev/null | awk '{print $2; exit}' || true; }
+          stable=0
+          for _ in $(seq 1 15); do
+            p1=$(ss); sleep 20; p2=$(ss)
+            bc=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+            if [ -n "$p1" ] && [ "$p1" = "$p2" ] && [ "$bc" = "1" ]; then stable=1; break; fi
+            echo "sistema ainda reiniciando (system_server: '$p1' -> '$p2')"
+          done
+          [ "$stable" = 1 ] || { echo "o sistema do emulador não estabilizou"; exit 1; }
           for k in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $k 0; done
           adb shell input keyevent 82
       - name: Teste de fumaça
