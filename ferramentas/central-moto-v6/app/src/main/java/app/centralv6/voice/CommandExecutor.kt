@@ -51,11 +51,13 @@ class CommandExecutor(private val activity: Context) {
             }
             Command.Answer -> Outcome.Say(when {
                 calls.phase() != CallManager.Phase.RINGING -> "Nenhuma ligação tocando."
+                !calls.canAnswer -> "Neste Android, atenda pelo botão verde do capacete."
                 calls.answer() -> null
                 else -> "Não consegui atender. Confira a permissão de chamadas."
             })
             Command.Reject, Command.HangUp -> Outcome.Say(when {
                 calls.phase() == CallManager.Phase.IDLE -> "Nenhuma ligação ativa."
+                !calls.canEndCall -> "Neste Android, segure o botão verde do capacete para recusar, ou toque nele para desligar."
                 calls.endCall() -> null
                 else -> "Não consegui encerrar a ligação."
             })

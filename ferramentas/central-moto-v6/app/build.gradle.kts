@@ -10,8 +10,9 @@ android {
 
     defaultConfig {
         applicationId = "app.centralv6"
-        // Android 8.0: acceptRingingCall e canais de notificação. Abaixo disso o app não instala.
-        minSdk = 26
+        // Android 6.0: o mínimo das bibliotecas AndroidX (activity 1.12). Funções que só existem em
+        // versões mais novas têm alternativa ou avisam por voz (ver docs/ANALISE.md, seção 5c).
+        minSdk = 23
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"

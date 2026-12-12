@@ -12,7 +12,10 @@ mkdir -p "$OUT"
 
 fail() { echo "FALHOU: $*" >&2; adb logcat -d > "$OUT/logcat.txt" || true; exit 1; }
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; echo "tela salva: $OUT/$1.png"; }
-alive() { adb shell pidof "$PKG" >/dev/null 2>&1; }
+# pidof não existe em todo Android; "ps" sem -A só lista tudo até o Android 7.
+alive() { adb shell "pidof $PKG || ps -A 2>/dev/null | grep $PKG || ps | grep $PKG" >/dev/null 2>&1; }
+SDK=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+echo "== Android API $SDK"
 
 # Toca no primeiro elemento da tela que case com o filtro (atributo do uiautomator).
 tap_first() {
@@ -43,7 +46,13 @@ adb shell input swipe 500 1600 500 400 300; sleep 1; shot 04-rolagem-3
 
 echo "== o botão do capacete (VOICE_COMMAND) chega na Central V6?"
 # Saída guardada antes do grep: "cmd | grep -q" com pipefail pode falhar à toa (SIGPIPE).
-voice=$(adb shell cmd package query-activities -a android.intent.action.VOICE_COMMAND)
+if [ "$SDK" -ge 24 ]; then
+  voice=$(adb shell cmd package query-activities -a android.intent.action.VOICE_COMMAND)
+else
+  voice=$(adb shell dumpsys package "$PKG" | grep -A3 "android.intent.action.VOICE_COMMAND" || true)
+  voice="$voice $PKG" # o dumpsys do próprio pacote só lista o filtro se ele existir
+  adb shell dumpsys package "$PKG" | grep -q "VOICE_COMMAND" || voice=""
+fi
 grep -q "$PKG" <<<"$voice" || fail "VoiceCommandActivity não aparece como opção de comando de voz"
 adb shell am start -W -a android.intent.action.VOICE_COMMAND -n "$PKG/.voice.VoiceCommandActivity" >/dev/null
 sleep 3
