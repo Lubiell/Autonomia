@@ -63,11 +63,17 @@ echo "== liga o Modo viagem pela chave da tela"
 adb shell am start -W -n "$PKG/.ui.MainActivity" >/dev/null
 sleep 2
 # volta ao topo: um arrasto só não basta (o painel é comprido)
-for _ in 1 2 3 4 5; do adb shell input swipe 500 500 500 1900 150; done
-sleep 1
-tap_first 'checkable="true"'
-sleep 4
-services=$(adb shell dumpsys activity services "$PKG")
+for _ in 1 2 3 4 5; do adb shell input swipe 500 500 500 1900 400; done
+# Toque durante a animação de rolagem só para a rolagem (visto no Android 16):
+# espera assentar e tenta de novo se o serviço não subir.
+services=""
+for _ in 1 2 3; do
+  sleep 3
+  tap_first 'checkable="true"'
+  sleep 4
+  services=$(adb shell dumpsys activity services "$PKG")
+  grep -q "RideService" <<<"$services" && break
+done
 grep -q "RideService" <<<"$services" || fail "Modo viagem não iniciou o serviço"
 grep -q "isForeground=true" <<<"$services" || fail "serviço do Modo viagem não está em primeiro plano"
 shot 06-modo-viagem
