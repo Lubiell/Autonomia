@@ -5,6 +5,13 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class CoreTest {
+    @Test fun logSemNumeroDeTelefone() {
+        assertEquals("Ligando para …", EventLog.redactNumbers("Ligando para +55 11 91234-5678"))
+        assertEquals("Ligando para …", EventLog.redactNumbers("Ligando para (11) 98888-0000"))
+        assertEquals("Bateria em 15%", EventLog.redactNumbers("Bateria em 15%"))
+        assertEquals("Reconhecimento de voz: erro 7", EventLog.redactNumbers("Reconhecimento de voz: erro 7"))
+    }
+
     @Test fun normaliza() {
         assertEquals("ligar pra joao", Text.normalize("  Ligar pra JOÃO!! "))
         assertEquals("1 1 9 8", Text.spellPhoneNumber("(11) 98"))

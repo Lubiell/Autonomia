@@ -12,7 +12,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -80,11 +85,15 @@ fun Dashboard(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Central V6", color = Palette.text, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text("Modo viagem", color = Palette.muted, fontSize = 16.sp)
-                Spacer(Modifier.size(8.dp))
-                Switch(checked = riding, onCheckedChange = { on ->
+            Text("Central V6", color = Palette.text, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
+        }
+
+        // Modo viagem: a linha inteira é a chave, grande o bastante para luva.
+        item {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 72.dp).clip(RoundedCornerShape(16.dp))
+                    .background(if (riding) Palette.cardHigh else Palette.card)
+                    .toggleable(value = riding, role = Role.Switch, onValueChange = { on ->
                     if (on) {
                         if (!Permissions.bluetoothAllowed(ctx)) EventLog.add("Conceda a permissão de Bluetooth antes do Modo viagem")
                         else {
@@ -92,13 +101,22 @@ fun Dashboard(
                             RideService.start(ctx)
                         }
                     } else RideService.stop(ctx)
-                })
+                    })
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Modo viagem", color = Palette.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (riding) "ligado" else "desligado", color = Palette.muted, fontSize = 14.sp)
+                }
+                Switch(checked = riding, onCheckedChange = null)
             }
         }
 
         // Status
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // IntrinsicSize.Min + fillMaxHeight: os três quadros ficam da mesma altura.
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatusTile(
                     "Capacete",
                     headset.hfpDevice ?: headset.a2dpDevice ?: if (!headset.permission) "sem permissão" else "não conectado",
@@ -131,9 +149,12 @@ fun Dashboard(
                         now.title == null -> "Nada tocando"
                         else -> now.title!!
                     },
-                    color = Palette.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = Palette.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = if (now.access) 1 else 2, overflow = TextOverflow.Ellipsis,
                 )
-                Text(listOfNotNull(now.artist, now.app).joinToString(" · "), color = Palette.muted, fontSize = 16.sp, maxLines = 1)
+                listOfNotNull(now.artist, now.app).joinToString(" · ").takeIf { it.isNotEmpty() }?.let {
+                    Text(it, color = Palette.muted, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BigButton("⏮", Palette.cardHigh, Palette.text) { app.media.previous() }
@@ -182,13 +203,6 @@ fun Dashboard(
             }
         }
 
-        // Navegação: honesto sobre o que ainda não existe.
-        item {
-            Card {
-                Text("Navegação GPS", color = Palette.muted, fontSize = 14.sp)
-                Text("Etapa 6 — ainda não implementada. Use o Google Maps ou o Waze normalmente; as instruções deles já saem no capacete.", color = Palette.text, fontSize = 16.sp)
-            }
-        }
 
         // Permissões e configuração do botão
         item {
@@ -329,7 +343,7 @@ private fun Card(content: @Composable () -> Unit) {
 
 @Composable
 private fun RowScope.StatusTile(title: String, value: String, ok: Boolean, detail: String? = null) {
-    Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(Palette.card).padding(12.dp)) {
+    Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(Palette.card).padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.size(10.dp).clip(CircleShape).background(if (ok) Palette.ok else Palette.bad))
             Spacer(Modifier.size(6.dp))
@@ -358,8 +372,14 @@ private fun WideButton(label: String, bg: Color, fg: Color, height: Int = 80, on
 
 @Composable
 private fun Toggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    // A linha inteira liga e desliga (alvo de no mínimo 56 dp, para luva).
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(12.dp))
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(label, color = Palette.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onChange)
+        Spacer(Modifier.size(8.dp))
+        Switch(checked = checked, onCheckedChange = null)
     }
 }

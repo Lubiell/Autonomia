@@ -13,6 +13,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
+import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -34,7 +35,8 @@ class Speaker(context: Context, private val roadMode: () -> Boolean = { false })
     private val waiters = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
     private val counter = AtomicInteger()
     private val active = AtomicInteger()
-    private val inFlight = ConcurrentHashMap.newKeySet<String>()
+    // newSetFromMap e não newKeySet: este só existe a partir do Android 7.
+    private val inFlight: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
     private var focusRequest: Any? = null // AudioFocusRequest (8.0+) ou o listener da API antiga
     private val legacyFocusListener = AudioManager.OnAudioFocusChangeListener { }
 

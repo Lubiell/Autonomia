@@ -22,10 +22,16 @@ object EventLog {
     val entries: StateFlow<List<Entry>> = _entries
 
     fun add(text: String) {
-        if (BuildConfig.DEBUG) Log.i("CentralV6", text)
+        // No logcat sai sem números de telefone; a tela do app (só do dono) mostra tudo.
+        if (BuildConfig.DEBUG) Log.i("CentralV6", redactNumbers(text))
         val e = Entry(fmt.format(Date()), text)
         _entries.update { (listOf(e) + it).take(MAX) }
     }
 
     fun clear() = _entries.update { emptyList() }
+
+    /** Troca sequências de 4+ dígitos (com espaço, traço, parêntese ou +) por "…". */
+    fun redactNumbers(text: String): String = Regex("""[+(]?\d[\d ()-]{2,}\d""").replace(text) { m ->
+        if (m.value.count(Char::isDigit) >= 4) "…" else m.value
+    }
 }

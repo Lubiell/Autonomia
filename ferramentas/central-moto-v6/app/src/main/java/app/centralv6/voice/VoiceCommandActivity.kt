@@ -11,17 +11,20 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -33,8 +36,12 @@ import app.centralv6.core.Permissions
 import app.centralv6.speech.Speaker
 import app.centralv6.ui.CentralTheme
 import app.centralv6.ui.Palette
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 
 /**
  * Tela do assistente. Abre quando você segura o botão de telefone do V6 Plus
@@ -44,6 +51,8 @@ import kotlinx.coroutines.launch
 class VoiceCommandActivity : ComponentActivity() {
     private val status = mutableStateOf("Preparando…")
     private val heard = mutableStateOf("")
+    /** Enquanto confirma uma ligação: os botões Sim/Não da tela completam isto. */
+    private val tapAnswer = mutableStateOf<CompletableDeferred<Boolean>?>(null)
     private var session: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -64,6 +73,24 @@ class VoiceCommandActivity : ComponentActivity() {
                     Spacer(Modifier.height(24.dp))
                     Text(heard.value, color = Palette.text, fontSize = 24.sp, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(48.dp))
+                    tapAnswer.value?.let { tap ->
+                        // Botões grandes para luva: valem junto com a resposta falada.
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Button(
+                                onClick = { tap.complete(true) },
+                                modifier = Modifier.weight(1f).height(112.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Palette.ok, contentColor = Color.Black),
+                            ) { Text("Sim", fontSize = 30.sp, fontWeight = FontWeight.Bold) }
+                            Button(
+                                onClick = { tap.complete(false) },
+                                modifier = Modifier.weight(1f).height(112.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Palette.bad, contentColor = Color.White),
+                            ) { Text("Não", fontSize = 30.sp, fontWeight = FontWeight.Bold) }
+                        }
+                        Spacer(Modifier.height(16.dp))
+                    }
                     Button(
                         onClick = { cancel() },
                         modifier = Modifier.fillMaxWidth().height(72.dp),
@@ -144,12 +171,30 @@ class VoiceCommandActivity : ComponentActivity() {
                     var go = !confirm
                     if (confirm) {
                         status.value = "Ligar para ${c.name}?"
-                        app.speaker.speakAndWait("Ligar para ${c.name}? Diga sim ou não.", route)
-                        status.value = "Sim ou não?"
-                        app.speaker.beepIfRoadMode(route)
-                        val answer = listener.listen(6_000)
-                        EventLog.add("Confirmação ouvida: ${answer.joinToString(" | ")}")
-                        go = CommandParser.confirmationFrom(answer) == Confirmation.YES
+                        val tap = CompletableDeferred<Boolean>()
+                        tapAnswer.value = tap
+                        go = try {
+                            app.speaker.speakAndWait("Ligar para ${c.name}? Diga sim ou não.", route)
+                            status.value = "Sim ou não?"
+                            if (!tap.isCompleted) app.speaker.beepIfRoadMode(route)
+                            // O que vier primeiro: a voz ou o toque na tela.
+                            coroutineScope {
+                                val spoken = async { if (tap.isCompleted) emptyList() else listener.listen(6_000) }
+                                select {
+                                    tap.onAwait { yes ->
+                                        spoken.cancel()
+                                        EventLog.add("Confirmação pela tela: ${if (yes) "sim" else "não"}")
+                                        yes
+                                    }
+                                    spoken.onAwait { answer ->
+                                        EventLog.add("Confirmação ouvida: ${answer.joinToString(" | ")}")
+                                        CommandParser.confirmationFrom(answer) == Confirmation.YES
+                                    }
+                                }
+                            }
+                        } finally {
+                            tapAnswer.value = null
+                        }
                         if (!go) {
                             status.value = "Ligação cancelada"
                             app.speaker.speakAndWait("Ligação cancelada.", route)
