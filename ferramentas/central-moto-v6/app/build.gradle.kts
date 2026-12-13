@@ -18,7 +18,26 @@ android {
         versionName = "0.1.0"
     }
 
+    // Chave fixa de assinatura, vinda de variáveis de ambiente (segredo do CI; o arquivo da
+    // chave nunca vai para o repositório). Sem ela, cada máquina assina com a sua chave de
+    // debug e o Android recusa instalar por cima ("app não instalado"). Sem as variáveis,
+    // nada muda: fica a chave de debug padrão.
+    val keystore = System.getenv("CENTRAL_V6_KEYSTORE")?.takeIf { it.isNotBlank() }?.let(::file)
+    signingConfigs {
+        if (keystore != null && keystore.exists()) {
+            create("fixa") {
+                storeFile = keystore
+                storePassword = System.getenv("CENTRAL_V6_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("CENTRAL_V6_KEY_ALIAS")
+                keyPassword = System.getenv("CENTRAL_V6_KEY_PASSWORD") ?: System.getenv("CENTRAL_V6_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfigs.findByName("fixa")?.let { signingConfig = it }
+        }
         release {
             isMinifyEnabled = false
         }

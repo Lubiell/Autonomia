@@ -13,6 +13,11 @@ on:
 permissions:
   contents: read
 
+# Push novo no mesmo PR cancela a rodada anterior (no main, cada push roda até o fim).
+concurrency:
+  group: central-moto-v6-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 defaults:
   run:
     working-directory: ferramentas/central-moto-v6
@@ -28,7 +33,19 @@ jobs:
         run: echo "JAVA_HOME=${JAVA_HOME_21_X64:?JDK 21 ausente no runner}" >> "$GITHUB_ENV"
       - name: Lint do script de teste (shellcheck)
         run: shellcheck -S warning scripts/smoke-test.sh
+      # Chave fixa de assinatura (opcional): com o segredo CENTRAL_V6_KEYSTORE_B64, todo APK sai
+      # com a mesma assinatura e atualiza por cima do anterior. Sem ele, chave de debug do runner.
+      - name: Prepara a chave fixa de assinatura (se houver)
+        env:
+          KEYSTORE_B64: ${{ secrets.CENTRAL_V6_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then echo "sem chave fixa: APK assinado com a chave de debug do runner"; exit 0; fi
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/central-v6.jks"
+          echo "CENTRAL_V6_KEYSTORE=$RUNNER_TEMP/central-v6.jks" >> "$GITHUB_ENV"
       - name: Testes unitários, lint Android e APK
+        env:
+          CENTRAL_V6_KEYSTORE_PASSWORD: ${{ secrets.CENTRAL_V6_KEYSTORE_PASSWORD }}
+          CENTRAL_V6_KEY_ALIAS: ${{ secrets.CENTRAL_V6_KEY_ALIAS }}
         run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -47,6 +64,9 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read  # baixar o APK do job de build
     strategy:
       fail-fast: false
       matrix:
@@ -59,16 +79,21 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      # O Java padrão do runner (25) é novo demais para o Gradle 8.14/Kotlin 2.2; usa o 21 já instalado.
-      - name: Usa o JDK 21
-        run: echo "JAVA_HOME=${JAVA_HOME_21_X64:?JDK 21 ausente no runner}" >> "$GITHUB_ENV"
-      - name: Monta o APK
-        run: ./gradlew --no-daemon assembleDebug
+      # Testa exatamente o APK do job de build (o mesmo que o usuário instala), sem recompilar.
+      - name: Baixa o APK do job de build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "${{ github.run_id }}" -R "${{ github.repository }}" -n central-v6-apk -D app/build/outputs/apk/debug
+          ls -la app/build/outputs/apk/debug/app-debug.apk
       - name: Instala e liga o emulador (ferramentas oficiais do Android SDK)
         run: |
           SDKM="$ANDROID_HOME/cmdline-tools/latest/bin"
           yes | "$SDKM/sdkmanager" --licenses > /dev/null || true
-          "$SDKM/sdkmanager" "emulator" "platform-tools" "system-images;android-${{ matrix.api }};google_apis;x86_64" | grep -v '^\[' | tail -5
+          # Saída num arquivo: num pipe, uma falha do sdkmanager passava despercebida.
+          "$SDKM/sdkmanager" "emulator" "platform-tools" "system-images;android-${{ matrix.api }};google_apis;x86_64" \
+            > "$RUNNER_TEMP/sdkmanager.log" 2>&1 || { tail -30 "$RUNNER_TEMP/sdkmanager.log"; exit 1; }
+          grep -v '^\[' "$RUNNER_TEMP/sdkmanager.log" | tail -5 || true
           # Uma pasta só para criar e achar o aparelho virtual: no runner, avdmanager e emulator
           # olhavam pastas diferentes ("Unknown AVD name [ci]").
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
