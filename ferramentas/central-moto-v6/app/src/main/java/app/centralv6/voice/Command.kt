@@ -25,4 +25,8 @@ sealed interface Command {
 /** Comandos que fazem o celular ligar para alguém (bloqueáveis com a tela bloqueada). */
 val Command.placesCall: Boolean get() = this is Command.Call || this == Command.Redial
 
+/** Ligação por voz recusada: tela bloqueada e a opção "Ligar por voz com a tela bloqueada" desligada. */
+fun blocksCallWhenLocked(cmd: Command, callsWhenLocked: Boolean, screenLocked: Boolean): Boolean =
+    cmd.placesCall && !callsWhenLocked && screenLocked
+
 enum class Confirmation { YES, NO, UNKNOWN }

@@ -15,6 +15,7 @@ sealed interface MatchResult {
  * diferentes: devolve [MatchResult.Ambiguous] e o assistente pede para repetir.
  */
 object ContactMatcher {
+    private const val MIN_PREFIX = 3
     private val leading = Regex("^(?:o|a|os|as|meu|minha|pro|pra|para) ")
 
     fun match(spoken: String, favorites: List<Contact>, contacts: List<Contact>): MatchResult {
@@ -31,10 +32,14 @@ object ContactMatcher {
         all.filter { Text.normalize(it.name) == stripped }.let { if (it.isNotEmpty()) return pick(it) }
 
         // 3) Todas as palavras faladas começam palavras do nome ("joao" -> "João Silva").
-        val words = stripped.split(" ")
+        //    Começo de palavra só com 3 letras ou mais: "ligar para a" não pode achar "Ana".
+        val words = stripped.split(" ").filter { it.isNotEmpty() }
+        if (words.isEmpty()) return MatchResult.None
+        fun fits(spokenWord: String, nameWord: String) =
+            if (spokenWord.length >= MIN_PREFIX) nameWord.startsWith(spokenWord) else nameWord == spokenWord
         all.filter { c ->
             val nameWords = Text.normalize(c.name).split(" ")
-            words.all { w -> nameWords.any { it.startsWith(w) } } && nameWords.firstOrNull()?.startsWith(words.first()) == true
+            words.all { w -> nameWords.any { fits(w, it) } } && nameWords.firstOrNull()?.let { fits(words.first(), it) } == true
         }.let { if (it.isNotEmpty()) return pick(it) }
 
         return MatchResult.None

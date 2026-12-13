@@ -149,7 +149,7 @@ class VoiceCommandActivity : ComponentActivity() {
                         app.speaker.beepIfRoadMode(route)
                         val answer = listener.listen(6_000)
                         EventLog.add("Confirmação ouvida: ${answer.joinToString(" | ")}")
-                        go = answer.map(CommandParser::parseConfirmation).firstOrNull { it != Confirmation.UNKNOWN } == Confirmation.YES
+                        go = CommandParser.confirmationFrom(answer) == Confirmation.YES
                         if (!go) {
                             status.value = "Ligação cancelada"
                             app.speaker.speakAndWait("Ligação cancelada.", route)

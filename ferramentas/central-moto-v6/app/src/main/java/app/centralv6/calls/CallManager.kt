@@ -34,7 +34,8 @@ class CallManager(private val context: Context, private val settings: Settings) 
     val canEndCall get() = Build.VERSION.SDK_INT >= 28
 
     /** Recusada por comando nosso: não anunciar como "chamada perdida". */
-    @Volatile var rejectedByUser = false
+    /** Quando o usuário recusou pelo app (0 = nunca). Expira: ver [CallEndPolicy.rejectedRecently]. */
+    @Volatile var rejectedAtMs = 0L
 
     fun setStatus(s: Status) { _status.value = s }
 
@@ -63,8 +64,10 @@ class CallManager(private val context: Context, private val settings: Settings) 
     @Suppress("DEPRECATION") // endCall está marcado como obsoleto, mas segue sendo a única API pública para apps comuns.
     fun endCall(): Boolean {
         if (!canEndCall || !Permissions.granted(context, Manifest.permission.ANSWER_PHONE_CALLS)) return false
-        if (phase() == Phase.RINGING) rejectedByUser = true
-        return runCatching { telecom.endCall() }.getOrDefault(false)
+        val ringing = phase() == Phase.RINGING
+        val ok = runCatching { telecom.endCall() }.getOrDefault(false)
+        if (ringing && ok) rejectedAtMs = android.os.SystemClock.elapsedRealtime()
+        return ok
     }
 
     /** Liga já discando. Chamar só de uma tela aberta (o Android bloqueia a partir do fundo). */

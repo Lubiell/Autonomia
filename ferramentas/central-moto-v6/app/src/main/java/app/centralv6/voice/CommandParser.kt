@@ -64,6 +64,13 @@ object CommandParser {
         return Command.Unknown(raw)
     }
 
+    /**
+     * Confirmação de ligação: vale só a hipótese mais provável do reconhecimento.
+     * Com vento, "sem" na primeira e "sim" na segunda não pode virar ligação.
+     */
+    fun confirmationFrom(options: List<String>): Confirmation =
+        options.firstOrNull()?.let(::parseConfirmation) ?: Confirmation.UNKNOWN
+
     fun parseConfirmation(raw: String): Confirmation {
         val t = Text.normalize(raw)
         val yes = setOf("sim", "pode", "pode ligar", "confirmo", "confirmar", "isso", "liga", "ligar", "sim pode", "pode sim", "claro", "positivo")

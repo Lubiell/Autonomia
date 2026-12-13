@@ -37,4 +37,16 @@ class ContactMatcherTest {
         // "jo" não pode casar com "Carlos" nem inventar
         assertEquals(MatchResult.None, ContactMatcher.match("silva joao pereira", emptyList(), agenda))
     }
+
+    @Test fun comecoDeNomeSoComTresLetras() {
+        val ana = Contact("Ana Lima", "11 95555-2222")
+        val lista = listOf(ana, joao, Contact("Carlos", "11 94444-3333"))
+        assertEquals(MatchResult.None, ContactMatcher.match("a", emptyList(), lista))
+        assertEquals(MatchResult.None, ContactMatcher.match("jo", emptyList(), lista))
+        assertEquals(MatchResult.Single(ana), ContactMatcher.match("ana", emptyList(), lista))
+        assertEquals(MatchResult.Single(joao), ContactMatcher.match("joa", emptyList(), lista))
+        assertEquals(MatchResult.Single(carlosCurto), ContactMatcher.match("al", emptyList(), listOf(carlosCurto, ana)))
+    }
+
+    private val carlosCurto = Contact("Al Souza", "11 93333-4444")
 }
