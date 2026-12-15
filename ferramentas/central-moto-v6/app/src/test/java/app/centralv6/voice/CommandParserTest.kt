@@ -53,6 +53,25 @@ class CommandParserTest {
         }
     }
 
+    @Test fun confirmacaoValeSoAHipoteseMaisProvavel() {
+        // Vento: "sem" em primeiro e "sim" em segundo não pode virar ligação.
+        assertEquals(Confirmation.UNKNOWN, CommandParser.confirmationFrom(listOf("sem", "sim")))
+        assertEquals(Confirmation.NO, CommandParser.confirmationFrom(listOf("não", "sim")))
+        assertEquals(Confirmation.YES, CommandParser.confirmationFrom(listOf("sim", "sem")))
+        assertEquals(Confirmation.UNKNOWN, CommandParser.confirmationFrom(emptyList()))
+    }
+
+    @Test fun ligacaoBloqueadaComTelaBloqueada() {
+        val ligar = p("ligar para maria")
+        val rediscar = p("rediscar")
+        assertEquals(true, blocksCallWhenLocked(ligar, callsWhenLocked = false, screenLocked = true))
+        assertEquals(true, blocksCallWhenLocked(rediscar, callsWhenLocked = false, screenLocked = true))
+        assertEquals(false, blocksCallWhenLocked(ligar, callsWhenLocked = true, screenLocked = true))
+        assertEquals(false, blocksCallWhenLocked(ligar, callsWhenLocked = false, screenLocked = false))
+        assertEquals(false, blocksCallWhenLocked(p("próxima música"), callsWhenLocked = false, screenLocked = true))
+        assertEquals(false, blocksCallWhenLocked(p("atender"), callsWhenLocked = false, screenLocked = true))
+    }
+
     @Test fun confirmacao() {
         assertEquals(Confirmation.YES, CommandParser.parseConfirmation("Sim"))
         assertEquals(Confirmation.YES, CommandParser.parseConfirmation("pode ligar"))

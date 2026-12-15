@@ -18,7 +18,32 @@ android {
         versionName = "0.1.0"
     }
 
+    // Chave fixa de assinatura, vinda de variáveis de ambiente (segredo do CI; o arquivo da
+    // chave nunca vai para o repositório). Sem ela, cada máquina assina com a sua chave de
+    // debug e o Android recusa instalar por cima ("app não instalado"). Sem as variáveis,
+    // nada muda: fica a chave de debug padrão.
+    // Segredo faltando chega como texto vazio: sem os três, usa a chave de debug em vez de quebrar.
+    fun env(name: String) = System.getenv(name)?.takeIf { it.isNotBlank() }
+    val keystore = env("CENTRAL_V6_KEYSTORE")?.let(::file)
+    val storePass = env("CENTRAL_V6_KEYSTORE_PASSWORD")
+    val alias = env("CENTRAL_V6_KEY_ALIAS")
+    signingConfigs {
+        if (keystore != null && keystore.exists() && storePass != null && alias != null) {
+            create("fixa") {
+                storeFile = keystore
+                storePassword = storePass
+                keyAlias = alias
+                keyPassword = env("CENTRAL_V6_KEY_PASSWORD") ?: storePass
+            }
+        } else if (keystore != null) {
+            logger.warn("CENTRAL_V6_KEYSTORE definido sem senha ou alias: APK assinado com a chave de debug")
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfigs.findByName("fixa")?.let { signingConfig = it }
+        }
         release {
             isMinifyEnabled = false
         }

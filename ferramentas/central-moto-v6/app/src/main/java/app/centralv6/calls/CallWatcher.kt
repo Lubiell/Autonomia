@@ -75,20 +75,22 @@ class CallWatcher(private val context: Context) {
                 val prev = lastState
                 val who = app.calls.status.value.let { it.name ?: it.number?.let(Text::spellPhoneNumber) }
                 app.calls.setStatus(CallManager.Status())
-                if (prev == TelephonyManager.EXTRA_STATE_RINGING && !answered && !app.calls.rejectedByUser) {
+                val rejected = CallEndPolicy.rejectedRecently(android.os.SystemClock.elapsedRealtime(), app.calls.rejectedAtMs)
+                val decision = CallEndPolicy.onIdle(prev.toPrev(), answered, rejected, s.resumeMusicAfterCall, musicWasPlaying)
+                if (decision.missedCall) {
                     EventLog.add("Chamada perdida")
                     app.speaker.speak(if (who != null) "Chamada perdida de $who" else "Chamada perdida")
                 }
                 if (prev != TelephonyManager.EXTRA_STATE_IDLE) {
                     EventLog.add("Ligação encerrada")
-                    if (s.resumeMusicAfterCall && musicWasPlaying) {
+                    if (decision.resumeMusic) {
                         // O V6 às vezes já retoma sozinho; só manda play se continuar parada.
                         handler.postDelayed({ if (!app.media.isPlaying) { app.media.play(); EventLog.add("Música retomada após a ligação") } }, 2_000)
                     }
                 }
                 currentNumber = null
                 musicWasPlaying = false
-                app.calls.rejectedByUser = false
+                app.calls.rejectedAtMs = 0L
             }
         }
         lastState = state
@@ -104,6 +106,12 @@ class CallWatcher(private val context: Context) {
         }
         announcedFor = st.number ?: "?"
         app.speaker.speak(text)
+    }
+
+    private fun String.toPrev() = when (this) {
+        TelephonyManager.EXTRA_STATE_RINGING -> CallEndPolicy.Prev.RINGING
+        TelephonyManager.EXTRA_STATE_OFFHOOK -> CallEndPolicy.Prev.OFFHOOK
+        else -> CallEndPolicy.Prev.IDLE
     }
 
     private companion object { val ANNOUNCE = Any() }

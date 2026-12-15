@@ -38,7 +38,9 @@ Requisitos: JDK 17 ou mais novo e Android SDK (platform 36). Crie `local.propert
 scripts/smoke-test.sh         # com um celular ou emulador ligado no adb: instala e testa as telas
 ```
 
-O CI (`.github/workflows/central-moto-v6.yml`) roda tudo isso e um teste num emulador Android 14 a cada mudança, e publica o APK e as capturas de tela como artefatos.
+O CI (`.github/workflows/central-moto-v6.yml`) roda tudo isso e um teste nos emuladores Android 6, 12 e 16 a cada mudança, e publica o APK e as capturas de tela como artefatos.
+
+**Assinatura fixa (opcional):** sem ela, cada máquina assina o APK com uma chave diferente e o Android recusa instalar por cima ("app não instalado"; é preciso desinstalar antes, o que apaga favoritos e ajustes). Com os segredos `CENTRAL_V6_KEYSTORE_B64` (o arquivo `.jks` em base64), `CENTRAL_V6_KEYSTORE_PASSWORD` e `CENTRAL_V6_KEY_ALIAS` no repositório, todo APK do CI sai com a mesma assinatura. Localmente, as mesmas variáveis sem o `_B64` (`CENTRAL_V6_KEYSTORE` = caminho do `.jks`). O arquivo da chave nunca vai para o repositório.
 
 ## Estrutura
 

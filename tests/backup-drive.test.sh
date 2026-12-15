@@ -62,5 +62,12 @@ confere "tag nova reenvia" "repo: backup enviado" "$saida"
 saida="$(BACKUP_FORCE=1 bash "$script")"
 confere "BACKUP_FORCE reenvia sem mudança" "repo: backup enviado" "$saida"
 
+# Repositório que não dá para ler (sem acesso, rede) tem que falhar o job, não sumir calado.
+if saida="$(BACKUP_REPOS_TSV="sumiu	main	$tmp/nao-existe" bash "$script" 2>&1)"; then
+  echo "FALHOU: repositório ilegível não falhou o backup"; falhas=$((falhas + 1))
+else
+  confere "repositório ilegível conta como falha" "1 falhas" "$saida"
+fi
+
 [ "$falhas" -eq 0 ] && echo "backup-drive: todos os testes passaram"
 exit "$falhas"

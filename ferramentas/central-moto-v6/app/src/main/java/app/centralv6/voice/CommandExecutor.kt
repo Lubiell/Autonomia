@@ -12,6 +12,8 @@ import app.centralv6.core.Permissions
 import app.centralv6.core.Text
 import app.centralv6.media.MediaHub
 import android.Manifest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** O que o assistente faz depois de agir. */
 sealed interface Outcome {
@@ -25,11 +27,10 @@ sealed interface Outcome {
 class CommandExecutor(private val activity: Context) {
     private val app = activity.central
 
-    fun execute(cmd: Command): Outcome {
+    suspend fun execute(cmd: Command): Outcome {
         EventLog.add("Comando: $cmd")
-        if (cmd.placesCall && !app.settings.current.callsWhenLocked &&
-            activity.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
-        ) {
+        val locked = activity.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
+        if (blocksCallWhenLocked(cmd, app.settings.current.callsWhenLocked, locked)) {
             EventLog.add("Ligação recusada: tela bloqueada e opção \"Ligar com a tela bloqueada\" desligada")
             return Outcome.Say("Ligar com a tela bloqueada está desligado. Desbloqueie o celular para ligar.")
         }
@@ -105,11 +106,12 @@ class CommandExecutor(private val activity: Context) {
         }
     }
 
-    private fun callTarget(target: String): Outcome {
+    private suspend fun callTarget(target: String): Outcome {
         if (!Permissions.granted(app, Manifest.permission.READ_CONTACTS) && app.settings.current.favorites.isEmpty()) {
             return Outcome.Say("Preciso da permissão de contatos para ligar pelo nome.")
         }
-        return when (val m = app.calls.match(target)) {
+        // A agenda pode ter milhares de contatos: a consulta sai da thread da tela.
+        return when (val m = withContext(Dispatchers.IO) { app.calls.match(target) }) {
             is MatchResult.Single -> Outcome.ConfirmCall(m.contact)
             is MatchResult.Ambiguous -> Outcome.Say("Encontrei ${m.options.joinToString(" e ") { it.name }}. Repita com o nome completo.")
             MatchResult.None -> Outcome.Say("Não encontrei $target nos contatos.")

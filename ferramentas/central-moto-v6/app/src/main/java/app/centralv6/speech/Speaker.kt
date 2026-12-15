@@ -13,6 +13,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
+import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -34,6 +35,8 @@ class Speaker(context: Context, private val roadMode: () -> Boolean = { false })
     private val waiters = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
     private val counter = AtomicInteger()
     private val active = AtomicInteger()
+    // newSetFromMap e não newKeySet: este só existe a partir do Android 7.
+    private val inFlight: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
     private var focusRequest: Any? = null // AudioFocusRequest (8.0+) ou o listener da API antiga
     private val legacyFocusListener = AudioManager.OnAudioFocusChangeListener { }
 
@@ -66,6 +69,7 @@ class Speaker(context: Context, private val roadMode: () -> Boolean = { false })
         val style = SpeechStyle.of(roadMode())
         tts.setAudioAttributes(attrs)
         tts.setSpeechRate(style.rate)
+        inFlight += id
         if (active.getAndIncrement() == 0) requestFocus(attrs, style.pauseMusic)
         if (tts.speak(text, TextToSpeech.QUEUE_ADD, null, id) != TextToSpeech.SUCCESS) {
             finished(id)
@@ -82,11 +86,16 @@ class Speaker(context: Context, private val roadMode: () -> Boolean = { false })
         val id = speak(text, route) ?: return
         val d = CompletableDeferred<Unit>()
         waiters[id] = d
-        withTimeoutOrNull(20_000) { d.await() }
+        if (id !in inFlight) { waiters.remove(id); return } // terminou antes de registrar a espera
+        if (withTimeoutOrNull(20_000) { d.await() } == null) {
+            // TTS travado: sem isso o foco nunca volta e a música fica pausada (Modo estrada).
+            EventLog.add("Aviso: a fala demorou demais; devolvendo o som")
+            finished(id)
+        }
         waiters.remove(id)
     }
 
-    fun stop() { tts.stop(); active.set(0); abandonFocus() }
+    fun stop() { tts.stop(); inFlight.clear(); active.set(0); abandonFocus() }
 
     /** Bipe curto antes de abrir o microfone (Modo estrada), no mesmo canal da fala. */
     suspend fun beepIfRoadMode(route: Route) {
@@ -103,6 +112,7 @@ class Speaker(context: Context, private val roadMode: () -> Boolean = { false })
 
     private fun finished(id: String) {
         waiters.remove(id)?.complete(Unit)
+        if (!inFlight.remove(id)) return // já contado (timeout e depois onDone)
         if (active.decrementAndGet() <= 0) { active.set(0); abandonFocus() }
     }
 

@@ -17,6 +17,18 @@ alive() { adb shell "pidof $PKG || ps -A 2>/dev/null | grep $PKG || ps | grep $P
 SDK=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 echo "== Android API $SDK"
 
+# Espera o assistente terminar sozinho (sem fala ele responde e fecha), até 45 s.
+# Mais rápido e menos frágil que um "sleep 20" fixo.
+wait_assistant_closed() {
+  local acts
+  for _ in $(seq 1 45); do
+    acts=$(adb shell dumpsys activity activities)
+    grep -q "ResumedActivity.*VoiceCommandActivity" <<<"$acts" || return 0
+    sleep 1
+  done
+  return 1
+}
+
 # Toca no primeiro elemento da tela que case com o filtro (atributo do uiautomator).
 tap_first() {
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 \
@@ -63,13 +75,14 @@ grep -q "$PKG" <<<"$voice" || fail "VoiceCommandActivity não aparece como opç�
 adb shell am start -W -a android.intent.action.VOICE_COMMAND -n "$PKG/.voice.VoiceCommandActivity" >/dev/null
 sleep 3
 shot 05-assistente
-sleep 20  # sem fala, o assistente responde e fecha sozinho
+wait_assistant_closed || echo "aviso: o assistente ainda estava aberto depois de 45 s"
 
 echo "== liga o Modo viagem pela chave da tela"
 adb shell am start -W -n "$PKG/.ui.MainActivity" >/dev/null
 sleep 2
 # volta ao topo: um arrasto só não basta (o painel é comprido)
 for _ in 1 2 3 4 5; do adb shell input swipe 500 500 500 1900 400; done
+# A primeira chave da tela é a linha inteira do Modo viagem.
 # Toque durante a animação de rolagem só para a rolagem (visto no Android 16):
 # espera assentar e tenta de novo se o serviço não subir.
 services=""
@@ -97,7 +110,7 @@ if [ "$SDK" -ge 28 ]; then
   shot 07-bloqueado-assistente
   acts=$(adb shell dumpsys activity activities)
   grep -q "ResumedActivity.*VoiceCommandActivity" <<<"$acts" || fail "o assistente não abriu por cima da tela bloqueada"
-  sleep 20  # sem fala, o assistente responde e fecha sozinho
+  wait_assistant_closed || fail "o assistente não terminou em 45 s com a tela bloqueada"
   logs=$(adb logcat -d -s CentralV6)
   grep -q "tela bloqueada" <<<"$logs" || fail "o assistente não rodou com a tela bloqueada"
   grep -E "tela bloqueada|Reconhecimento|Não ouvi|Microfone" <<<"$logs" | tail -4 || true

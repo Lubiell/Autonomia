@@ -26,6 +26,7 @@ elif [ -n "${BACKUP_GH_TOKEN:-}" ]; then
     --jq '.[] | [.name, .default_branch, .clone_url] | @tsv')"
 else
   echo "::warning::Segredo BACKUP_GH_TOKEN não configurado: repositórios privados ficam sem backup."
+  sem_privados=1
   repos="$(gh api --paginate "/users/$owner/repos?type=owner&per_page=100" \
     --jq '.[] | [.name, .default_branch, .clone_url] | @tsv')"
 fi
@@ -38,7 +39,13 @@ while IFS=$'\t' read -r name branch url; do
     auth_url="https://x-access-token:${BACKUP_GH_TOKEN}@${url#https://}"
   fi
 
-  refs="$(git ls-remote "$auth_url" 'refs/heads/*' 'refs/tags/*' 2>/dev/null || true)"
+  # Falha ao ler (token sem acesso, rede) é falha, não "repositório vazio": antes
+  # o repositório sumia do backup em silêncio e o job ficava verde.
+  if ! refs="$(git ls-remote "$auth_url" 'refs/heads/*' 'refs/tags/*' 2>/dev/null)"; then
+    echo "::warning::$name: não consegui ler o repositório"
+    falhas=$((falhas + 1))
+    continue
+  fi
   head="$(printf '%s\n' "$refs" | awk -v r="refs/heads/$branch" '$2 == r {print $1}')"
   if [ -z "$head" ]; then
     echo "$name: sem commits na branch $branch, pulando"
@@ -76,5 +83,8 @@ while IFS=$'\t' read -r name branch url; do
   rm -r -f -- "$repo_dir" "$work/$name.zip" "$work/$name.bundle" "$work/$name-versao.txt" "$work/$name-refs.txt"
 done <<< "$repos"
 
-echo "Resumo: $feitos enviados, $iguais já atualizados, $falhas falhas"
+resumo="Resumo: $feitos enviados, $iguais já atualizados, $falhas falhas"
+[ "${sem_privados:-0}" = 1 ] && resumo="$resumo. ATENÇÃO: repositórios privados sem backup (falta o segredo BACKUP_GH_TOKEN)"
+echo "$resumo"
+if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then echo "$resumo" >> "$GITHUB_STEP_SUMMARY"; fi
 [ "$falhas" -eq 0 ]
