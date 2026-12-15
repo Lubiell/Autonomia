@@ -33,6 +33,7 @@ Faça uma ação por vez, olhe o Diagnóstico e anote o resultado. Se puder, man
 | 23 | De luva: ligue e desligue o **Modo viagem** tocando em qualquer ponto da faixa dele | a faixa toda responde, não só a chavinha | |
 | 24 | Salve 2 ou 3 playlists em **Minhas playlists** e diga "tocar minha playlist" | o assistente fala os nomes e pergunta qual; responda o nome (ou "a segunda") e ela toca. Repita tocando no botão da playlist na tela. Com uma só salva, toca direto | |
 | 25 | Abra a Central V6 com internet, sem Modo viagem, e veja o cartão **Atualização** | `Atualização: nenhuma versão nova` ou `versão N baixada` no Diagnóstico. Se aparecer **Instalar atualização**, toque, confirme no Android e veja a versão nova no cartão; favoritos e playlists continuam lá | |
+| 26 | No Spotify, abra uma playlist sua → Compartilhar → **Copiar link**; cole em **Minhas playlists** e toque em Adicionar | o nome certo aparece, com "pelo link do Spotify" embaixo. Diga "tocar minha playlist", escolha essa: toca **exatamente** ela. Repita com a tela bloqueada e o Spotify já tocando. Anote no Diagnóstico a linha `Playlist pelo link: …` (pedido direto ou abri o Spotify) e se a música começou sozinha | |
 
 **Se o item 6 abrir o Bixby ou o Google Assistente em vez da Central V6 (Samsung):** Configurações → Aplicativos → Escolher aplicativos padrão → **Aplicativo de assistente digital** → "Nenhum", e teste de novo. Em alguns celulares o diálogo "abrir com" só aparece se houver mais de um app de voz. Anote o modelo do celular e o que aconteceu.
 

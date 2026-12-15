@@ -62,7 +62,10 @@ import app.centralv6.calls.Contact
 import app.centralv6.central
 import app.centralv6.core.EventLog
 import app.centralv6.core.Permissions
+import app.centralv6.core.Text
 import app.centralv6.media.PlaylistChooser
+import app.centralv6.media.SpotifyLink
+import app.centralv6.media.SpotifyNames
 import app.centralv6.service.RideService
 import app.centralv6.update.Updater
 import app.centralv6.voice.VoiceCommandActivity
@@ -282,12 +285,15 @@ fun Dashboard(
                 // Playlists salvas: "tocar minha playlist" lê os nomes e pergunta qual tocar.
                 Text("Minhas playlists (\"tocar minha playlist\")", color = Palette.text, fontSize = 15.sp)
                 Text(
-                    "O assistente fala os nomes e pergunta qual tocar. Com uma só, toca direto. Escreva o nome como está no app de música.",
+                    "O assistente fala os nomes e pergunta qual tocar. Com uma só, toca direto. Cole o link da playlist do Spotify (Compartilhar > Copiar link) para tocar exatamente ela, ou escreva o nome como está no app de música.",
                     color = Palette.muted, fontSize = 13.sp,
                 )
                 settings.playlists.forEachIndexed { i, name ->
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${i + 1}. $name", color = Palette.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                        Column(Modifier.weight(1f)) {
+                            Text("${i + 1}. $name", color = Palette.text, fontSize = 16.sp)
+                            if (settings.spotifyIdFor(name) != null) Text("pelo link do Spotify", color = Palette.muted, fontSize = 12.sp)
+                        }
                         TextButton(onClick = { app.settings.update { v -> v.copy(playlists = v.playlists - name) } }) {
                             Text("remover", color = Palette.bad)
                         }
@@ -295,16 +301,55 @@ fun Dashboard(
                 }
                 if (settings.playlists.size < PlaylistChooser.MAX) {
                     var newPlaylist by remember { mutableStateOf("") }
-                    val add = {
-                        val name = newPlaylist.trim()
-                        if (name.isNotEmpty()) app.settings.update { v -> v.copy(playlists = PlaylistChooser.clean(v.playlists + name)) }
-                        newPlaylist = ""
+                    var busy by remember { mutableStateOf(false) }
+                    var message by remember { mutableStateOf<String?>(null) }
+                    val scope = rememberCoroutineScope()
+                    val add: () -> Unit = add@{
+                        val text = newPlaylist.trim()
+                        if (text.isEmpty() || busy) return@add
+                        when (val link = SpotifyLink.parse(text)) {
+                            SpotifyLink.Parsed.NotLink -> {
+                                app.settings.update { v -> v.copy(playlists = PlaylistChooser.clean(v.playlists + text)) }
+                                newPlaylist = ""
+                                message = null
+                            }
+                            SpotifyLink.Parsed.ShortLink ->
+                                message = "Link curto não funciona. No Spotify, use Compartilhar > Copiar link e cole de novo."
+                            SpotifyLink.Parsed.NotPlaylist ->
+                                message = "Esse link não é de playlist do Spotify."
+                            is SpotifyLink.Parsed.Playlist -> {
+                                busy = true
+                                message = "Buscando o nome da playlist…"
+                                scope.launch {
+                                    val name = SpotifyNames.title(link.id)?.trim()?.takeIf { it.isNotEmpty() }
+                                    busy = false
+                                    if (name == null) {
+                                        message = "Não consegui ler o nome da playlist. Confira a internet e tente de novo."
+                                    } else {
+                                        var existing: String? = null
+                                        app.settings.update { v ->
+                                            // Nome repetido (mesmo com outra caixa ou acento): fica o nome que já estava
+                                            // e o link passa a ser o novo.
+                                            existing = v.playlists.firstOrNull { Text.normalize(it) == Text.normalize(name) }
+                                            val saved = existing ?: name
+                                            v.copy(
+                                                playlists = PlaylistChooser.clean(v.playlists + saved),
+                                                spotifyIds = v.spotifyIds.filterKeys { Text.normalize(it) != Text.normalize(saved) } + (saved to link.id),
+                                            )
+                                        }
+                                        EventLog.add("Playlist adicionada pelo link")
+                                        newPlaylist = ""
+                                        message = existing?.let { "$it já estava na lista; agora toca pelo link" } ?: "Adicionada: $name"
+                                    }
+                                }
+                            }
+                        }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = newPlaylist,
                             onValueChange = { newPlaylist = it },
-                            label = { Text("Nome da playlist") },
+                            label = { Text("Nome ou link da playlist") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                             keyboardActions = KeyboardActions(onDone = { add() }),
@@ -312,12 +357,13 @@ fun Dashboard(
                         )
                         Button(
                             onClick = add,
-                            enabled = newPlaylist.isNotBlank(),
+                            enabled = newPlaylist.isNotBlank() && !busy,
                             modifier = Modifier.height(56.dp),
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Palette.accent, contentColor = Color.Black),
                         ) { Text("Adicionar") }
                     }
+                    message?.let { Text(it, color = Palette.muted, fontSize = 13.sp) }
                 } else {
                     Text("Limite de ${PlaylistChooser.MAX} playlists: o assistente lê todas em voz alta.", color = Palette.muted, fontSize = 13.sp)
                 }

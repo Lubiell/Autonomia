@@ -90,7 +90,7 @@ class CommandExecutor(private val activity: Context) {
         }
     }
 
-    private fun playSearch(cmd: Command.PlaySearch): Outcome {
+    private suspend fun playSearch(cmd: Command.PlaySearch): Outcome {
         val s = app.settings.current
         if (cmd.query == null) {
             return when (s.playlists.size) {
@@ -102,10 +102,15 @@ class CommandExecutor(private val activity: Context) {
         return playFound(cmd.query, cmd.playlist)
     }
 
-    /** Toca uma playlist (ou música/artista) pelo nome no app de música. */
-    fun playFound(query: String, playlist: Boolean): Outcome {
+    /**
+     * Toca uma playlist (ou música/artista) pelo nome no app de música. Playlist salva pelo link do
+     * Spotify toca exatamente aquela; se o Spotify não estiver instalado, busca pelo nome.
+     */
+    suspend fun playFound(query: String, playlist: Boolean): Outcome {
         val s = app.settings.current
-        return when (app.media.playFromSearch(activity, query, playlist, s.musicPackage)) {
+        val route = (if (playlist) s.spotifyIdFor(query) else null)?.let { app.media.playSpotifyPlaylist(activity, it) }
+            ?: app.media.playFromSearch(activity, query, playlist, s.musicPackage)
+        return when (route) {
             MediaHub.SearchRoute.SESSION -> Outcome.Say(null)
             MediaHub.SearchRoute.APP -> Outcome.Say(
                 if (activity.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true)
