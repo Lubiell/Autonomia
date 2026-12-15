@@ -21,6 +21,8 @@ sealed interface Outcome {
     data class Say(val text: String?) : Outcome
     /** Pede "sim" antes de ligar. */
     data class ConfirmCall(val contact: Contact) : Outcome
+    /** Lê as playlists salvas e pergunta qual tocar. */
+    data class ChoosePlaylist(val names: List<String>) : Outcome
 }
 
 /** Executa um [Command]. Recebe a tela aberta porque abrir discador/app de música exige primeiro plano. */
@@ -90,12 +92,20 @@ class CommandExecutor(private val activity: Context) {
 
     private fun playSearch(cmd: Command.PlaySearch): Outcome {
         val s = app.settings.current
-        val query = cmd.query ?: s.favoritePlaylist.ifBlank { null }
-        if (query == null) {
-            app.media.play()
-            return Outcome.Say("Nenhuma playlist favorita configurada. Retomando a música.")
+        if (cmd.query == null) {
+            return when (s.playlists.size) {
+                0 -> { app.media.play(); Outcome.Say("Nenhuma playlist salva no app. Retomando a música.") }
+                1 -> playFound(s.playlists.single(), playlist = true)
+                else -> Outcome.ChoosePlaylist(s.playlists)
+            }
         }
-        return when (app.media.playFromSearch(activity, query, cmd.playlist, s.musicPackage)) {
+        return playFound(cmd.query, cmd.playlist)
+    }
+
+    /** Toca uma playlist (ou música/artista) pelo nome no app de música. */
+    fun playFound(query: String, playlist: Boolean): Outcome {
+        val s = app.settings.current
+        return when (app.media.playFromSearch(activity, query, playlist, s.musicPackage)) {
             MediaHub.SearchRoute.SESSION -> Outcome.Say(null)
             MediaHub.SearchRoute.APP -> Outcome.Say(
                 if (activity.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true)

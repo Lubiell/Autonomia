@@ -65,6 +65,12 @@ class CommandParserTest {
         assertEquals(Command.PlaySearch("spotify wrapped 2025", playlist = true), p("tocar playlist spotify wrapped 2025"))
     }
 
+    @Test fun pedidoDePlaylistSemNomePerguntaQual() {
+        for (t in listOf("tocar minha playlist", "tocar uma playlist", "tocar minhas playlists", "tocar playlist", "toca a playlist do Spotify")) {
+            assertEquals(t, Command.PlaySearch(null, playlist = true), p(t))
+        }
+    }
+
     @Test fun trocarAMusicaEProxima() {
         assertEquals(Command.Next, p("trocar a música"))
         assertEquals(Command.Next, p("muda de música"))

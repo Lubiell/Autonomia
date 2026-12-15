@@ -33,6 +33,7 @@ import androidx.lifecycle.lifecycleScope
 import app.centralv6.central
 import app.centralv6.core.EventLog
 import app.centralv6.core.Permissions
+import app.centralv6.media.PlaylistChooser
 import app.centralv6.speech.Speaker
 import app.centralv6.ui.CentralTheme
 import app.centralv6.ui.Palette
@@ -53,6 +54,8 @@ class VoiceCommandActivity : ComponentActivity() {
     private val heard = mutableStateOf("")
     /** Enquanto confirma uma ligação: os botões Sim/Não da tela completam isto. */
     private val tapAnswer = mutableStateOf<CompletableDeferred<Boolean>?>(null)
+    /** Enquanto pergunta qual playlist: os nomes e o toque num deles. */
+    private val tapPlaylist = mutableStateOf<Pair<List<String>, CompletableDeferred<String>>?>(null)
     private var session: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -90,6 +93,23 @@ class VoiceCommandActivity : ComponentActivity() {
                             ) { Text("Não", fontSize = 30.sp, fontWeight = FontWeight.Bold) }
                         }
                         Spacer(Modifier.height(16.dp))
+                    }
+                    tapPlaylist.value?.let { (names, tap) ->
+                        // Duas por linha: até 6 playlists cabem na tela com botões grandes.
+                        names.chunked(2).forEach { pair ->
+                            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                pair.forEach { name ->
+                                    Button(
+                                        onClick = { tap.complete(name) },
+                                        modifier = Modifier.weight(1f).height(80.dp),
+                                        shape = RoundedCornerShape(16.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Palette.accent, contentColor = Color.Black),
+                                    ) { Text(name, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, textAlign = TextAlign.Center) }
+                                }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
                     }
                     Button(
                         onClick = { cancel() },
@@ -207,10 +227,58 @@ class VoiceCommandActivity : ComponentActivity() {
                         if (!executor.placeCall(c)) app.speaker.speak("Não consegui ligar. Confira a permissão de chamadas.")
                     }
                 }
+                is Outcome.ChoosePlaylist -> choosePlaylist(outcome.names, executor, listener, route)
             }
         } finally {
             app.headset.closeMic()
             finish()
+        }
+    }
+
+    /** Lê as playlists salvas, pergunta qual e toca a escolhida (pela voz ou pelo toque). */
+    private suspend fun choosePlaylist(names: List<String>, executor: CommandExecutor, listener: SpeechListener, route: Speaker.Route) {
+        val app = central
+        status.value = "Qual playlist?"
+        val tap = CompletableDeferred<String>()
+        tapPlaylist.value = names to tap
+        val choice = try {
+            app.speaker.speakAndWait(PlaylistChooser.question(names), route)
+            if (!tap.isCompleted) app.speaker.beepIfRoadMode(route)
+            // O que vier primeiro: a voz ou o toque na tela.
+            coroutineScope {
+                val spoken = async { if (tap.isCompleted) emptyList() else listener.listen(8_000) }
+                select {
+                    tap.onAwait { name ->
+                        spoken.cancel()
+                        EventLog.add("Playlist escolhida na tela: $name")
+                        PlaylistChooser.Choice.Picked(name)
+                    }
+                    spoken.onAwait { answer ->
+                        EventLog.add("Resposta ouvida: ${answer.joinToString(" | ")}")
+                        PlaylistChooser.pick(answer, names)
+                    }
+                }
+            }
+        } finally {
+            tapPlaylist.value = null
+        }
+        when (choice) {
+            is PlaylistChooser.Choice.Picked -> {
+                status.value = "Tocando ${choice.name}"
+                app.speaker.speakAndWait("Tocando ${choice.name}.", route)
+                // Fecha o microfone antes: com ele aberto a música sairia pelo canal de chamada.
+                app.headset.closeMic()
+                val text = (executor.playFound(choice.name, playlist = true) as? Outcome.Say)?.text
+                text?.let { status.value = it; app.speaker.speakAndWait(it, route) }
+            }
+            PlaylistChooser.Choice.Cancel -> {
+                status.value = "Cancelado"
+                app.speaker.speakAndWait("Cancelado.", route)
+            }
+            PlaylistChooser.Choice.None -> {
+                status.value = "Não entendi qual playlist"
+                app.speaker.speakAndWait("Não entendi qual playlist. Nada foi feito.", route)
+            }
         }
     }
 
