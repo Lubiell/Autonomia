@@ -53,6 +53,24 @@ class CommandParserTest {
         }
     }
 
+    @Test fun nomeDoAplicativoNaoViraNomeDaPlaylist() {
+        // Visto no celular: "tocar playlist do Spotify" buscava uma playlist chamada "spotify".
+        assertEquals(Command.PlaySearch(null, playlist = true), p("tocar playlist do Spotify"))
+        assertEquals(Command.PlaySearch(null, playlist = true), p("tocar minha playlist no Spotify"))
+        assertEquals(Command.PlaySearch("rock", playlist = true), p("tocar playlist rock no Spotify"))
+        assertEquals(Command.PlaySearch("legiao urbana", playlist = false), p("tocar Legião Urbana no YouTube Music"))
+        assertEquals(Command.Play, p("tocar Spotify"))
+        assertEquals(Command.Play, p("tocar no Spotify"))
+        // Nome que só contém a palavra continua igual.
+        assertEquals(Command.PlaySearch("spotify wrapped 2025", playlist = true), p("tocar playlist spotify wrapped 2025"))
+    }
+
+    @Test fun trocarAMusicaEProxima() {
+        assertEquals(Command.Next, p("trocar a música"))
+        assertEquals(Command.Next, p("muda de música"))
+        assertEquals(Command.Play, p("tocar a música"))
+    }
+
     @Test fun confirmacaoValeSoAHipoteseMaisProvavel() {
         // Vento: "sem" em primeiro e "sim" em segundo não pode virar ligação.
         assertEquals(Confirmation.UNKNOWN, CommandParser.confirmationFrom(listOf("sem", "sim")))
