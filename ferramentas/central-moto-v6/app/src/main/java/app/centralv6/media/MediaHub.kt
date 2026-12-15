@@ -16,6 +16,7 @@ import android.app.SearchManager
 import android.view.KeyEvent
 import app.centralv6.core.EventLog
 import app.centralv6.core.Permissions
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -141,20 +142,31 @@ class MediaHub(private val context: Context) {
 
     /**
      * Playlist salva pelo link: toca exatamente aquela playlist no Spotify.
-     * 1) Sessão do Spotify já aberta e que aceita tocar por endereço: pede direto (sem abrir tela).
+     * 1) Sessão do Spotify já aberta e que aceita tocar por endereço: pede direto (sem abrir tela) e
+     *    confere por até 4 s se começou a tocar outra coisa; se não, segue para o passo 2.
      * 2) Senão abre o Spotify na playlist com ":play" no fim (pede para começar a tocar; o resultado
      *    depende da versão do Spotify). null = Spotify não instalado: quem chamou busca pelo nome.
      */
-    fun playSpotifyPlaylist(activity: Context, id: String): SearchRoute? {
+    suspend fun playSpotifyPlaylist(activity: Context, id: String): SearchRoute? {
         val spotify = runCatching {
             if (Permissions.notificationAccess(context)) sessions.getActiveSessions(listenerComponent).firstOrNull { it.packageName == SpotifyLink.PACKAGE } else null
         }.getOrNull()
         val actions = spotify?.playbackState?.actions ?: 0L
-        if (spotify != null && (actions and PlaybackState.ACTION_PLAY_FROM_URI) != 0L &&
-            runCatching { spotify.transportControls.playFromUri(Uri.parse(SpotifyLink.uri(id)), Bundle()) }.isSuccess
-        ) {
-            EventLog.add("Playlist pelo link: pedido direto ao Spotify aberto")
-            return SearchRoute.SESSION
+        if (spotify != null && (actions and PlaybackState.ACTION_PLAY_FROM_URI) != 0L) {
+            val before = trackKey(spotify)
+            val wasPlaying = spotify.playbackState?.state == PlaybackState.STATE_PLAYING
+            if (runCatching { spotify.transportControls.playFromUri(Uri.parse(SpotifyLink.uri(id)), Bundle()) }.isSuccess) {
+                // O Spotify pode aceitar o pedido e não fazer nada: só conta se passou a tocar (ou trocou de música).
+                repeat(16) {
+                    delay(250)
+                    val playing = spotify.playbackState?.state == PlaybackState.STATE_PLAYING
+                    if (playing && (!wasPlaying || trackKey(spotify) != before)) {
+                        EventLog.add("Playlist pelo link: pedido direto ao Spotify aberto")
+                        return SearchRoute.SESSION
+                    }
+                }
+                EventLog.add("Playlist pelo link: o Spotify não começou a tocar pelo pedido direto; abrindo o Spotify")
+            }
         }
         val i = Intent(Intent.ACTION_VIEW, Uri.parse(SpotifyLink.uri(id) + ":play")).apply {
             setPackage(SpotifyLink.PACKAGE)
@@ -170,6 +182,10 @@ class MediaHub(private val context: Context) {
             EventLog.add("Playlist pelo link: Spotify não encontrado; buscando pelo nome")
             null
         }
+    }
+
+    private fun trackKey(c: MediaController): String? = c.metadata?.let {
+        it.getString(MediaMetadata.METADATA_KEY_MEDIA_ID) ?: (it.getString(MediaMetadata.METADATA_KEY_TITLE) + "|" + it.getString(MediaMetadata.METADATA_KEY_ARTIST))
     }
 
     /** Sem sessão visível: manda a tecla de mídia para o último player, como faria o capacete. */

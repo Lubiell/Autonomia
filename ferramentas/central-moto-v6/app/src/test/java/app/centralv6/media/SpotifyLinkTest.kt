@@ -32,6 +32,27 @@ class SpotifyLinkTest {
         assertEquals(Parsed.NotLink, SpotifyLink.parse(""))
     }
 
+    @Test fun linkColadoComTextoJunto() {
+        assertEquals(
+            SpotifyLink.Parsed.Playlist("3ZRTge56KgVwj79hEucFBJ"),
+            SpotifyLink.parse("Ouça Estrada no Spotify: https://open.spotify.com/playlist/3ZRTge56KgVwj79hEucFBJ?si=abc"),
+        )
+        assertEquals(
+            SpotifyLink.Parsed.Playlist("3ZRTge56KgVwj79hEucFBJ"),
+            SpotifyLink.parse("Estrada spotify:playlist:3ZRTge56KgVwj79hEucFBJ"),
+        )
+        assertEquals(SpotifyLink.Parsed.ShortLink, SpotifyLink.parse("Ouça isso https://spotify.link/AbCdEf"))
+        assertEquals(SpotifyLink.Parsed.NotPlaylist, SpotifyLink.parse("Olha https://open.spotify.com/album/3ZRTge56KgVwj79hEucFBJ"))
+        // Domínio parecido no meio do texto continua recusado.
+        assertEquals(SpotifyLink.Parsed.NotPlaylist, SpotifyLink.parse("x https://golpe.com/open.spotify.com/playlist/3ZRTge56KgVwj79hEucFBJ"))
+    }
+
+    @Test fun nomeDigitadoComSpotifyNaoViraLink() {
+        assertEquals(SpotifyLink.Parsed.NotLink, SpotifyLink.parse("Spotify: Top Hits"))
+        assertEquals(SpotifyLink.Parsed.NotLink, SpotifyLink.parse("spotify:rock"))
+        assertEquals(SpotifyLink.Parsed.NotPlaylist, SpotifyLink.parse("spotify:album:3ZRTge56KgVwj79hEucFBJ"))
+    }
+
     @Test fun enderecosQueOAppUsa() {
         assertEquals("spotify:playlist:3ZRTge56KgVwj79hEucFBJ", SpotifyLink.uri("3ZRTge56KgVwj79hEucFBJ"))
         val url = SpotifyLink.oembedUrl("3ZRTge56KgVwj79hEucFBJ")

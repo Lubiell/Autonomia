@@ -19,14 +19,18 @@ object SpotifyLink {
         data object NotLink : Parsed
     }
 
-    // IDs do Spotify: 22 caracteres base62.
+    // IDs do Spotify: 22 caracteres base62. O link pode vir com texto junto ("Ouça Estrada https://…"):
+    // procura em qualquer ponto, mas o domínio tem de começar no início ou depois de espaço/"//".
     private val webRe = Regex(
-        """^(?:https?://)?open\.spotify\.com/(?:intl-[a-z]{2}(?:-[a-z]{2})?/)?(?:user/[^/?#]+/)?playlist/([A-Za-z0-9]{22})(?:[/?#].*)?$""",
+        """(?:^|\s|//)open\.spotify\.com/(?:intl-[a-z]{2}(?:-[a-z]{2})?/)?(?:user/[^/?#\s]+/)?playlist/([A-Za-z0-9]{22})(?=$|[/?#\s])""",
         RegexOption.IGNORE_CASE,
     )
-    private val uriRe = Regex("""^spotify:(?:user:[^:]+:)?playlist:([A-Za-z0-9]{22})$""")
-    private val shortRe = Regex("""^(?:https?://)?(?:spotify\.link|spoti\.fi|spotify\.app\.link)/""", RegexOption.IGNORE_CASE)
-    private val anySpotifyRe = Regex("""^(?:https?://)?(?:[a-z0-9-]+\.)*spotify\.com/|^spotify:""", RegexOption.IGNORE_CASE)
+    private val uriRe = Regex("""(?:^|\s)spotify:(?:user:[^:\s]+:)?playlist:([A-Za-z0-9]{22})(?=$|\s)""")
+    private val shortRe = Regex("""(?:^|\s|//)(?:spotify\.link|spoti\.fi|spotify\.app\.link)/""", RegexOption.IGNORE_CASE)
+    // Outros links do Spotify (álbum, música…). "spotify:" só conta como link no formato spotify:tipo:id,
+    // para não recusar um nome digitado como "Spotify: Top Hits".
+    private val anySpotifyRe = Regex("""(?:^|\s|//)(?:[a-z0-9-]+\.)*spotify\.com/|(?:^|\s)spotify:[a-z]+:[A-Za-z0-9]""", RegexOption.IGNORE_CASE)
+    private val urlRe = Regex("""(?:^|\s)https?://""", RegexOption.IGNORE_CASE)
 
     fun parse(text: String): Parsed {
         val t = text.trim()
@@ -36,7 +40,7 @@ object SpotifyLink {
         return when {
             shortRe.containsMatchIn(t) -> Parsed.ShortLink
             anySpotifyRe.containsMatchIn(t) -> Parsed.NotPlaylist
-            t.startsWith("http://", ignoreCase = true) || t.startsWith("https://", ignoreCase = true) -> Parsed.NotPlaylist
+            urlRe.containsMatchIn(t) -> Parsed.NotPlaylist
             else -> Parsed.NotLink
         }
     }

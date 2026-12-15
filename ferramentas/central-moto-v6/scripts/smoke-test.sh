@@ -98,7 +98,7 @@ cat > "$OUT/prefs.xml" <<'XML'
 <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
 <map>
     <string name="playlists">[&quot;Rock Nacional&quot;,&quot;Estrada&quot;,&quot;Samba de Raiz&quot;]</string>
-    <string name="playlistsSpotify">{&quot;Estrada&quot;:&quot;37i9dQZF1DXcBWIGoYBM5M&quot;}</string>
+    <string name="playlistsSpotify">{&quot;Samba de Raiz&quot;:&quot;37i9dQZF1DXcBWIGoYBM5M&quot;}</string>
 </map>
 XML
 adb push "$OUT/prefs.xml" /data/local/tmp/central-prefs.xml >/dev/null
@@ -113,7 +113,7 @@ alive || fail "o app fechou ao abrir"
 shot 01-inicio
 # Rola até as configurações e confere que as playlists salvas aparecem na lista.
 achou=""
-comlink=""  # a playlist "Estrada" foi gravada com link do Spotify: a tela marca isso
+comlink=""  # a playlist "Samba de Raiz" (a última, onde a rolagem para) foi gravada com link do Spotify: a tela marca isso
 for n in 1 2 3 4 5 6; do
   adb shell input swipe 500 1600 500 400 300; sleep 1; shot "0$((n + 1))-rolagem-$n"
   : > "$OUT/ui.xml"  # sem o dump desta tela, não sobra o da anterior

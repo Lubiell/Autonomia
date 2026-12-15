@@ -321,20 +321,25 @@ fun Dashboard(
                                 busy = true
                                 message = "Buscando o nome da playlist…"
                                 scope.launch {
-                                    val name = SpotifyNames.title(link.id)
+                                    val name = SpotifyNames.title(link.id)?.trim()?.takeIf { it.isNotEmpty() }
                                     busy = false
                                     if (name == null) {
                                         message = "Não consegui ler o nome da playlist. Confira a internet e tente de novo."
                                     } else {
+                                        var existing: String? = null
                                         app.settings.update { v ->
-                                            val list = PlaylistChooser.clean(v.playlists + name)
-                                            // Nome repetido: fica a que já estava (e o link dela, se tinha).
-                                            val saved = list.firstOrNull { Text.normalize(it) == Text.normalize(name) } ?: name
-                                            v.copy(playlists = list, spotifyIds = if (saved == name) v.spotifyIds + (name to link.id) else v.spotifyIds)
+                                            // Nome repetido (mesmo com outra caixa ou acento): fica o nome que já estava
+                                            // e o link passa a ser o novo.
+                                            existing = v.playlists.firstOrNull { Text.normalize(it) == Text.normalize(name) }
+                                            val saved = existing ?: name
+                                            v.copy(
+                                                playlists = PlaylistChooser.clean(v.playlists + saved),
+                                                spotifyIds = v.spotifyIds.filterKeys { Text.normalize(it) != Text.normalize(saved) } + (saved to link.id),
+                                            )
                                         }
-                                        EventLog.add("Playlist adicionada pelo link: $name")
+                                        EventLog.add("Playlist adicionada pelo link")
                                         newPlaylist = ""
-                                        message = "Adicionada: $name"
+                                        message = existing?.let { "$it já estava na lista; agora toca pelo link" } ?: "Adicionada: $name"
                                     }
                                 }
                             }

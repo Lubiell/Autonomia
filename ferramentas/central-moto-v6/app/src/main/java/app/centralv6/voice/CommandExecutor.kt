@@ -90,7 +90,7 @@ class CommandExecutor(private val activity: Context) {
         }
     }
 
-    private fun playSearch(cmd: Command.PlaySearch): Outcome {
+    private suspend fun playSearch(cmd: Command.PlaySearch): Outcome {
         val s = app.settings.current
         if (cmd.query == null) {
             return when (s.playlists.size) {
@@ -106,7 +106,7 @@ class CommandExecutor(private val activity: Context) {
      * Toca uma playlist (ou música/artista) pelo nome no app de música. Playlist salva pelo link do
      * Spotify toca exatamente aquela; se o Spotify não estiver instalado, busca pelo nome.
      */
-    fun playFound(query: String, playlist: Boolean): Outcome {
+    suspend fun playFound(query: String, playlist: Boolean): Outcome {
         val s = app.settings.current
         val route = (if (playlist) s.spotifyIdFor(query) else null)?.let { app.media.playSpotifyPlaylist(activity, it) }
             ?: app.media.playFromSearch(activity, query, playlist, s.musicPackage)
