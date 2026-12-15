@@ -76,7 +76,16 @@ for n in 1 2 3 4 5 6; do
   if grep -q "Samba de Raiz" "$OUT/ui.xml" 2>/dev/null; then achou=1; break; fi
 done
 [ -n "$achou" ] || fail "a lista de playlists salvas não apareceu nas configurações"
+# O campo de adicionar fica logo abaixo da lista: rola um pouco mais se ainda não estiver na tela.
+for _ in 1 2 3; do
+  grep -q "Nome da playlist" "$OUT/ui.xml" 2>/dev/null && break
+  adb shell input swipe 500 1400 500 800 300; sleep 1
+  : > "$OUT/ui.xml"
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 || true
+done
 grep -q "Nome da playlist" "$OUT/ui.xml" || fail "o campo para adicionar playlist não apareceu"
+shot 06a-playlists
 echo "lista de playlists na tela: ok"
 
 echo "== o botão do capacete (VOICE_COMMAND) chega na Central V6?"
