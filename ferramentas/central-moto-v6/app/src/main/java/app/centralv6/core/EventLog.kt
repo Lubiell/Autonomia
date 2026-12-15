@@ -31,7 +31,9 @@ object EventLog {
     fun clear() = _entries.update { emptyList() }
 
     /** Troca sequências de 4+ dígitos (com espaço, traço, parêntese ou +) por "…". */
-    fun redactNumbers(text: String): String = Regex("""[+(]?\d[\d ()-]{2,}\d""").replace(text) { m ->
+    private val phoneLike = Regex("""[+(]?\d[\d ()-]{2,}\d""")
+
+    fun redactNumbers(text: String): String = phoneLike.replace(text) { m ->
         if (m.value.count(Char::isDigit) >= 4) "…" else m.value
     }
 }

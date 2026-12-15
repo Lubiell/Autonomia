@@ -64,9 +64,12 @@ class CallManager(private val context: Context, private val settings: Settings) 
     @Suppress("DEPRECATION") // endCall está marcado como obsoleto, mas segue sendo a única API pública para apps comuns.
     fun endCall(): Boolean {
         if (!canEndCall || !Permissions.granted(context, Manifest.permission.ANSWER_PHONE_CALLS)) return false
+        // Marca antes (o fim da ligação pode chegar logo) e desfaz se a recusa não funcionou.
         val ringing = phase() == Phase.RINGING
+        val before = rejectedAtMs
+        if (ringing) rejectedAtMs = android.os.SystemClock.elapsedRealtime()
         val ok = runCatching { telecom.endCall() }.getOrDefault(false)
-        if (ringing && ok) rejectedAtMs = android.os.SystemClock.elapsedRealtime()
+        if (ringing && !ok) rejectedAtMs = before
         return ok
     }
 
