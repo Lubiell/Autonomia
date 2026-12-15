@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Teste de fumaça da Central V6 num Android de verdade ou emulador, via adb.
 # Instala o APK, abre as telas, liga o Modo viagem e confere que nada travou.
-# Uso: scripts/smoke-test.sh [caminho-do-apk] [pasta-de-saida]
+# Uso: scripts/smoke-test.sh [caminho-do-apk] [pasta-de-saida] [apk-da-proxima-versao]
+# Com o 3º argumento (mesmo app, versionCode maior, mesma assinatura), testa a atualização automática.
 # Não testa o intercomunicador: isso só no capacete (ver docs/TESTE-NO-CAPACETE.md).
 set -euo pipefail
 
 APK="${1:-app/build/outputs/apk/debug/app-debug.apk}"
 OUT="${2:-build/smoke}"
+NEXT="${3:-}"
 PKG=app.centralv6
 mkdir -p "$OUT"
 
@@ -19,6 +21,21 @@ echo "== Android API $SDK"
 
 # Espera o assistente terminar sozinho (sem fala ele responde e fecha), até 45 s.
 # Mais rápido e menos frágil que um "sleep 20" fixo.
+# Acende a tela, chama o desbloqueio e digita o PIN do teste (1234) se o teclado de PIN aparecer.
+unlock_pin() {
+  adb shell input keyevent 224
+  adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
+  sleep 1
+  : > "$OUT/ui.xml"
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 || true
+  if grep -q 'com.android.systemui:id/\(pinEntry\|digit_text\|key_enter\)' "$OUT/ui.xml"; then
+    adb shell input text 1234
+    adb shell input keyevent 66
+    sleep 2
+  fi
+}
+
 wait_assistant_closed() {
   local acts
   for _ in $(seq 1 45); do
@@ -74,7 +91,16 @@ for n in 1 2 3 4 5 6; do
   if grep -q "Samba de Raiz" "$OUT/ui.xml" 2>/dev/null; then achou=1; break; fi
 done
 [ -n "$achou" ] || fail "a lista de playlists salvas não apareceu nas configurações"
+# O campo de adicionar fica logo abaixo da lista: rola um pouco mais se ainda não estiver na tela.
+for _ in 1 2 3; do
+  grep -q "Nome da playlist" "$OUT/ui.xml" 2>/dev/null && break
+  adb shell input swipe 500 1400 500 800 300; sleep 1
+  : > "$OUT/ui.xml"
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 || true
+done
 grep -q "Nome da playlist" "$OUT/ui.xml" || fail "o campo para adicionar playlist não apareceu"
+shot 06a-playlists
 echo "lista de playlists na tela: ok"
 
 echo "== o botão do capacete (VOICE_COMMAND) chega na Central V6?"
@@ -138,11 +164,109 @@ if [ "$SDK" -ge 28 ]; then
   services=$(adb shell dumpsys activity services "$PKG")
   grep -q "isForeground=true" <<<"$services" || fail "o Modo viagem parou com a tela bloqueada"
   alive || fail "o app fechou com a tela bloqueada"
-  adb shell locksettings clear --old 1234 >/dev/null || true
-  adb shell input keyevent 224
-  adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
+  # Desbloqueia digitando o PIN (como a pessoa faria) e só então tira a senha: o resto do teste
+  # (inclusive a confirmação da atualização) precisa da tela desbloqueada.
+  unlock_pin
+  adb shell locksettings clear --old 1234 >/dev/null || echo "aviso: não consegui tirar a senha do emulador"
+  unlock_pin
 else
   echo "== tela bloqueada: pulado (o adb do Android $SDK não põe senha)"
+fi
+
+# versionCode instalado (dumpsys gravado no aparelho e puxado: no Android 6 a saída longa chega cortada).
+installed_code() {
+  # Vazio se não der para ler (o chamador trata); nunca derruba o script pelo set -e.
+  : > "$OUT/pkg.txt"
+  adb shell "dumpsys package $PKG > /data/local/tmp/pkg.txt" >/dev/null 2>&1 || true
+  adb pull /data/local/tmp/pkg.txt "$OUT/pkg.txt" >/dev/null 2>&1 || true
+  { grep -o 'versionCode=[0-9]*' "$OUT/pkg.txt" || true; } | head -1 | cut -d= -f2
+}
+
+echo "== a consulta de atualização rodou ao abrir o app (GitHub de verdade)?"
+grep -E "Atualização: (nenhuma versão nova|falha ao consultar|versão)" <(adb logcat -d -s CentralV6) | tail -2 \
+  || fail "o app não consultou a atualização ao abrir"
+
+if [ -n "$NEXT" ]; then
+  echo "== atualização automática: o app baixa e instala uma versão mais nova servida pelo computador"
+  before=$(installed_code)
+  [ -n "$before" ] || fail "não consegui ler a versão instalada"
+  next=$((before + 1))
+  srv="$OUT/servidor"
+  mkdir -p "$srv/central-v6-$next"
+  cp "$NEXT" "$srv/central-v6-$next/central-v6.apk"
+  # O emulador enxerga o computador em 10.0.2.2. Formato igual ao da API do GitHub.
+  cat > "$srv/releases.json" <<JSON
+[{"tag_name": "central-v6-$next", "draft": false, "prerelease": false,
+  "assets": [{"name": "central-v6.apk", "browser_download_url": "http://10.0.2.2:8765/central-v6-$next/central-v6.apk"}]}]
+JSON
+  python3 -m http.server 8765 --bind 127.0.0.1 --directory "$srv" > "$OUT/servidor.log" 2>&1 &
+  SRV=$!
+  trap 'kill "$SRV" 2>/dev/null || true' EXIT
+  sleep 2
+  # App fechado (desliga o Modo viagem), aponta para o servidor de teste e zera a última consulta.
+  adb shell am force-stop "$PKG"
+  adb shell "run-as $PKG sh -c 'mkdir -p files && echo http://10.0.2.2:8765 > files/update-source.txt && rm -f shared_prefs/central_v6_update.xml'" \
+    || fail "não consegui apontar o app para o servidor de teste (run-as)"
+  if [ "$SDK" -ge 26 ]; then
+    adb shell appops set "$PKG" REQUEST_INSTALL_PACKAGES allow
+  else
+    adb shell settings put secure install_non_market_apps 1
+  fi
+  adb logcat -c
+  adb shell am start -W -n "$PKG/.ui.MainActivity" >/dev/null
+  baixou=""
+  for _ in $(seq 1 60); do
+    logs=$(adb logcat -d -s CentralV6)
+    if grep -q "versão $next baixada" <<<"$logs"; then baixou=1; break; fi
+    if grep -q "Atualização: versão $next recusada\|falha ao consultar" <<<"$logs"; then break; fi
+    sleep 1
+  done
+  grep "Atualização" <<<"$logs" | tail -4 || true
+  [ -n "$baixou" ] || fail "o app não baixou a versão $next"
+  shot 08-atualizacao-baixada
+
+  # Toque na notificação = abre o app com a ação de instalar.
+  adb shell am start -n "$PKG/.ui.MainActivity" -a app.centralv6.INSTALL_UPDATE >/dev/null
+  now=""
+  for _ in $(seq 1 30); do
+    sleep 2
+    now=$(installed_code)
+    [ "$now" = "$next" ] && break
+    # Confirmação do Android ("Install", "Update", "Install anyway", "Instalar", "Atualizar"…): toca se aparecer.
+    : > "$OUT/ui.xml"
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 || true
+    # Tela bloqueada por cima do instalador: desbloqueia e tenta de novo.
+    if grep -q 'com.android.systemui:id/\(pinEntry\|digit_text\|key_enter\)' "$OUT/ui.xml"; then
+      echo "tela bloqueada por cima do instalador: desbloqueando"
+      unlock_pin
+      continue
+    fi
+    # Janela de erro de outro app por cima (ex.: "Pico TTS has stopped", a voz do emulador Android 6
+    # trava quando o app que a usa é fechado à força): fecha no OK e segue.
+    if grep -qi 'has stopped\|isn.t responding\|parou\|não está respondendo' "$OUT/ui.xml"; then
+      b=$(grep -o '<node[^>]*resource-id="android:id/button1"[^>]*>' "$OUT/ui.xml" | head -1 \
+        | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ') || true
+      if [ -n "$b" ]; then
+        echo "fechando janela de erro do sistema: $(grep -oi 'text="[^"]*\(stopped\|responding\|parou\)[^"]*"' "$OUT/ui.xml" | head -1)"
+        # shellcheck disable=SC2086
+        set -- $b
+        adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
+        continue
+      fi
+    fi
+    b=$(grep -io '<node[^>]*text="\(install\|update\|next\|instalar\|atualizar\|próxima\|avançar\)[^"]\{0,20\}"[^>]*>' "$OUT/ui.xml" | head -1 \
+      | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ') || true
+    if [ -n "$b" ]; then
+      shot 09-confirmacao-do-android
+      # shellcheck disable=SC2086
+      set -- $b
+      adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
+    fi
+  done
+  [ "$now" = "$next" ] || { adb logcat -d -s CentralV6 | grep "Atualização" | tail -5; fail "a atualização não instalou (versão $now, esperada $next)"; }
+  echo "atualização instalada: versão $before -> $now"
+  kill "$SRV" 2>/dev/null || true
 fi
 
 echo "== erros fatais no log?"

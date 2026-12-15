@@ -28,6 +28,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # versionCode = número de commits (a atualização automática precisa que suba)
       # O Java padrão do runner (25) é novo demais para o Gradle 8.14/Kotlin 2.2; usa o 21 já instalado.
       - name: Usa o JDK 21
         run: echo "JAVA_HOME=${JAVA_HOME_21_X64:?JDK 21 ausente no runner}" >> "$GITHUB_ENV"
@@ -47,10 +49,26 @@ jobs:
           CENTRAL_V6_KEYSTORE_PASSWORD: ${{ secrets.CENTRAL_V6_KEYSTORE_PASSWORD }}
           CENTRAL_V6_KEY_ALIAS: ${{ secrets.CENTRAL_V6_KEY_ALIAS }}
         run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
+      # Mesmo app com versionCode +1 e a mesma assinatura: o emulador testa a atualização com ele.
+      - name: APK da "próxima versão" (teste de atualização)
+        env:
+          CENTRAL_V6_KEYSTORE_PASSWORD: ${{ secrets.CENTRAL_V6_KEYSTORE_PASSWORD }}
+          CENTRAL_V6_KEY_ALIAS: ${{ secrets.CENTRAL_V6_KEY_ALIAS }}
+        run: |
+          code=$(git rev-list --count HEAD)
+          mkdir -p build/proxima
+          cp app/build/outputs/apk/debug/app-debug.apk build/proxima/atual.apk
+          CENTRAL_V6_VERSION_CODE=$((code + 1)) ./gradlew --no-daemon -q assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk build/proxima/app-proxima.apk
+          cp build/proxima/atual.apk app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: central-v6-apk
           path: ferramentas/central-moto-v6/app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: central-v6-proxima
+          path: ferramentas/central-moto-v6/build/proxima/app-proxima.apk
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -85,7 +103,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh run download "${{ github.run_id }}" -R "${{ github.repository }}" -n central-v6-apk -D app/build/outputs/apk/debug
-          ls -la app/build/outputs/apk/debug/app-debug.apk
+          gh run download "${{ github.run_id }}" -R "${{ github.repository }}" -n central-v6-proxima -D build/proxima
+          ls -la app/build/outputs/apk/debug/app-debug.apk build/proxima/app-proxima.apk
       - name: Instala e liga o emulador (ferramentas oficiais do Android SDK)
         run: |
           SDKM="$ANDROID_HOME/cmdline-tools/latest/bin"
@@ -135,9 +154,52 @@ jobs:
           for k in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $k 0; done
           adb shell input keyevent 82
       - name: Teste de fumaça
-        run: PATH="$ANDROID_HOME/platform-tools:$PATH" scripts/smoke-test.sh app/build/outputs/apk/debug/app-debug.apk build/smoke
+        run: PATH="$ANDROID_HOME/platform-tools:$PATH" scripts/smoke-test.sh app/build/outputs/apk/debug/app-debug.apk build/smoke build/proxima/app-proxima.apk
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: telas-do-emulador-api-${{ matrix.api }}
           path: ferramentas/central-moto-v6/build/smoke/
+
+  # A cada mudança aprovada no main (build + 3 emuladores verdes), publica o APK como
+  # "release" central-v6-<versionCode>; o app instalado acha e se atualiza sozinho.
+  # Só publica APK assinado com a chave fixa (segredos CENTRAL_V6_*): outro não instalaria por cima.
+  publicar:
+    name: publica a versão (atualização automática)
+    needs: [build, emulador]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # criar a release
+      actions: read   # baixar o APK do job de build
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Publica a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # SHA-256 do certificado da chave fixa (público; é o que o celular confere).
+          CHAVE_FIXA: 7097331b829e09d0f3edcb36a9e12d0ab1a9e6a2b828ee21db7d0ad350586fe0
+        run: |
+          gh run download "${{ github.run_id }}" -R "$GITHUB_REPOSITORY" -n central-v6-apk -D "$RUNNER_TEMP/apk"
+          apk="$RUNNER_TEMP/apk/app-debug.apk"
+          BT=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          cert=$("$BT/apksigner" verify --print-certs "$apk" | grep -m1 'SHA-256 digest' | awk '{print $NF}')
+          if [ "$cert" != "$CHAVE_FIXA" ]; then
+            echo "::warning::APK sem a chave fixa (segredos CENTRAL_V6_* não configurados): nada publicado."
+            exit 0
+          fi
+          code=$("$BT/aapt2" dump badging "$apk" | grep -o "versionCode='[0-9]*'" | grep -o '[0-9]\+')
+          tag="central-v6-$code"
+          cp "$apk" "$RUNNER_TEMP/central-v6.apk"
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # Já existe: confere que o APK subiu (uma execução anterior pode ter falhado no envio).
+            if gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -qx central-v6.apk; then
+              echo "$tag já publicada"; exit 0
+            fi
+            gh release upload "$tag" "$RUNNER_TEMP/central-v6.apk" -R "$GITHUB_REPOSITORY"
+            echo "APK enviado para a release existente $tag" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
+          gh release create "$tag" "$RUNNER_TEMP/central-v6.apk" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Central V6 0.3.$code" --latest=false \
+            --notes "Versão da Central V6 para a atualização automática do app (commit $GITHUB_SHA)."
+          echo "publicada: $tag" | tee -a "$GITHUB_STEP_SUMMARY"

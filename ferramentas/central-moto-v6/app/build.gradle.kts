@@ -14,8 +14,14 @@ android {
         // versões mais novas têm alternativa ou avisam por voz (ver docs/ANALISE.md, seção 5c).
         minSdk = 23
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        // Número de commits: sobe a cada mudança no main, o que a atualização automática precisa.
+        // CENTRAL_V6_VERSION_CODE força outro número (teste de atualização no CI).
+        val commits = runCatching {
+            providers.exec { commandLine("git", "rev-list", "--count", "HEAD") }.standardOutput.asText.get().trim().toInt()
+        }.getOrDefault(1)
+        val code = System.getenv("CENTRAL_V6_VERSION_CODE")?.toIntOrNull() ?: commits
+        versionCode = code
+        versionName = "0.3.$code"
     }
 
     // Chave fixa de assinatura, vinda de variáveis de ambiente (segredo do CI; o arquivo da

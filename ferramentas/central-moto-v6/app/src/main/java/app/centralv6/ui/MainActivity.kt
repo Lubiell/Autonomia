@@ -7,10 +7,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.lifecycle.lifecycleScope
 import app.centralv6.calls.Contact
 import app.centralv6.central
 import app.centralv6.core.EventLog
+import app.centralv6.update.Updater
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     /** Aumenta a cada volta para a tela, para reler permissões. */
@@ -45,6 +48,20 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+        handleUpdateIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleUpdateIntent(intent)
+    }
+
+    /** Toque na notificação "Atualização pronta". */
+    private fun handleUpdateIntent(intent: Intent?) {
+        if (intent?.action == Updater.ACTION_INSTALL) {
+            intent.action = null
+            central.updater.install(this)
+        }
     }
 
     override fun onResume() {
@@ -53,5 +70,7 @@ class MainActivity : ComponentActivity() {
         central.headset.refresh()
         central.media.start()
         resumeTick.intValue++
+        // Confere atualização ao abrir (no máximo a cada 6 h; nunca com o Modo viagem ligado).
+        lifecycleScope.launch { central.updater.checkAndDownload(force = false) }
     }
 }
