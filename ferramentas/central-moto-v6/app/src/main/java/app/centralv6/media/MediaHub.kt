@@ -155,18 +155,26 @@ class MediaHub(private val context: Context) {
         if (spotify != null && (actions and PlaybackState.ACTION_PLAY_FROM_URI) != 0L) {
             val before = trackKey(spotify)
             val wasPlaying = spotify.playbackState?.state == PlaybackState.STATE_PLAYING
+            val stamp = spotify.playbackState?.lastPositionUpdateTime
             if (runCatching { spotify.transportControls.playFromUri(Uri.parse(SpotifyLink.uri(id)), Bundle()) }.isSuccess) {
-                // O Spotify pode aceitar o pedido e não fazer nada: só conta se passou a tocar (ou trocou de música).
+                // O Spotify pode aceitar o pedido e não fazer nada: só conta se passou a tocar, trocou de música
+                // ou mandou estado novo de reprodução (cobre a mesma playlist recomeçando na mesma faixa).
                 repeat(16) {
                     delay(250)
-                    val playing = spotify.playbackState?.state == PlaybackState.STATE_PLAYING
-                    if (playing && (!wasPlaying || trackKey(spotify) != before)) {
+                    val state = spotify.playbackState
+                    val playing = state?.state == PlaybackState.STATE_PLAYING
+                    if (playing && (!wasPlaying || trackKey(spotify) != before || state?.lastPositionUpdateTime != stamp)) {
                         EventLog.add("Playlist pelo link: pedido direto ao Spotify aberto")
                         return SearchRoute.SESSION
                     }
                 }
                 EventLog.add("Playlist pelo link: o Spotify não começou a tocar pelo pedido direto; abrindo o Spotify")
             }
+        }
+        // Depois da espera a tela de voz pode ter fechado: abrir por ela falharia calado.
+        if (activity is android.app.Activity && (activity.isFinishing || activity.isDestroyed)) {
+            EventLog.add("Playlist pelo link: a tela de voz fechou antes de abrir o Spotify")
+            return SearchRoute.FAILED
         }
         val i = Intent(Intent.ACTION_VIEW, Uri.parse(SpotifyLink.uri(id) + ":play")).apply {
             setPackage(SpotifyLink.PACKAGE)

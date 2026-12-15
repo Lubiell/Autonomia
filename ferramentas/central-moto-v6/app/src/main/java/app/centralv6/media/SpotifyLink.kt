@@ -20,17 +20,18 @@ object SpotifyLink {
     }
 
     // IDs do Spotify: 22 caracteres base62. O link pode vir com texto junto ("Ouça Estrada https://…"):
-    // procura em qualquer ponto, mas o domínio tem de começar no início ou depois de espaço/"//".
+    // procura em qualquer ponto, mas o domínio tem de começar no início, depois de espaço ou logo após
+    // "http(s)://" (assim "golpe.com//open.spotify.com/…" não passa). Pontuação de fim de frase depois do ID é aceita.
     private val webRe = Regex(
-        """(?:^|\s|//)open\.spotify\.com/(?:intl-[a-z]{2}(?:-[a-z]{2})?/)?(?:user/[^/?#\s]+/)?playlist/([A-Za-z0-9]{22})(?=$|[/?#\s])""",
+        """(?:^|[\s(<"'])(?:https?://)?open\.spotify\.com/(?:intl-[a-z]{2}(?:-[a-z]{2})?/)?(?:user/[^/?#\s]+/)?playlist/([A-Za-z0-9]{22})(?=$|[/?#\s.,;:!)>"'])""",
         RegexOption.IGNORE_CASE,
     )
-    private val uriRe = Regex("""(?:^|\s)spotify:(?:user:[^:\s]+:)?playlist:([A-Za-z0-9]{22})(?=$|\s)""")
-    private val shortRe = Regex("""(?:^|\s|//)(?:spotify\.link|spoti\.fi|spotify\.app\.link)/""", RegexOption.IGNORE_CASE)
+    private val uriRe = Regex("""(?:^|[\s(<"'])spotify:(?:user:[^:\s]+:)?playlist:([A-Za-z0-9]{22})(?=$|[\s.,;!)>"'])""")
+    private val shortRe = Regex("""(?:^|[\s(<"'])(?:https?://)?(?:spotify\.link|spoti\.fi|spotify\.app\.link)/""", RegexOption.IGNORE_CASE)
     // Outros links do Spotify (álbum, música…). "spotify:" só conta como link no formato spotify:tipo:id,
     // para não recusar um nome digitado como "Spotify: Top Hits".
-    private val anySpotifyRe = Regex("""(?:^|\s|//)(?:[a-z0-9-]+\.)*spotify\.com/|(?:^|\s)spotify:[a-z]+:[A-Za-z0-9]""", RegexOption.IGNORE_CASE)
-    private val urlRe = Regex("""(?:^|\s)https?://""", RegexOption.IGNORE_CASE)
+    private val anySpotifyRe = Regex("""(?:^|[\s(<"'])(?:https?://)?(?:[a-z0-9-]+\.)*spotify\.com/|(?:^|\s)spotify:[a-z]+:[A-Za-z0-9]""", RegexOption.IGNORE_CASE)
+    private val urlRe = Regex("""(?:^|[\s(<"'])https?://""", RegexOption.IGNORE_CASE)
 
     fun parse(text: String): Parsed {
         val t = text.trim()

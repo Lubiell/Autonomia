@@ -47,6 +47,15 @@ class SpotifyLinkTest {
         assertEquals(SpotifyLink.Parsed.NotPlaylist, SpotifyLink.parse("x https://golpe.com/open.spotify.com/playlist/3ZRTge56KgVwj79hEucFBJ"))
     }
 
+    @Test fun dominioDentroDeOutroLinkNaoPassaEPontuacaoNoFimPassa() {
+        assertEquals(SpotifyLink.Parsed.NotPlaylist, SpotifyLink.parse("https://golpe.com//open.spotify.com/playlist/3ZRTge56KgVwj79hEucFBJ"))
+        assertEquals(SpotifyLink.Parsed.NotPlaylist, SpotifyLink.parse("https://golpe.com/?u=https://open.spotify.com/playlist/3ZRTge56KgVwj79hEucFBJ"))
+        for (end in listOf(".", ",", ")", "!")) assertEquals(
+            SpotifyLink.Parsed.Playlist("3ZRTge56KgVwj79hEucFBJ"),
+            SpotifyLink.parse("Ouça (https://open.spotify.com/playlist/3ZRTge56KgVwj79hEucFBJ$end"),
+        )
+    }
+
     @Test fun nomeDigitadoComSpotifyNaoViraLink() {
         assertEquals(SpotifyLink.Parsed.NotLink, SpotifyLink.parse("Spotify: Top Hits"))
         assertEquals(SpotifyLink.Parsed.NotLink, SpotifyLink.parse("spotify:rock"))
