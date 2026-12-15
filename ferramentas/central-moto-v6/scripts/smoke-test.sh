@@ -21,6 +21,21 @@ echo "== Android API $SDK"
 
 # Espera o assistente terminar sozinho (sem fala ele responde e fecha), até 45 s.
 # Mais rápido e menos frágil que um "sleep 20" fixo.
+# Acende a tela, chama o desbloqueio e digita o PIN do teste (1234) se o teclado de PIN aparecer.
+unlock_pin() {
+  adb shell input keyevent 224
+  adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
+  sleep 1
+  : > "$OUT/ui.xml"
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 || true
+  if grep -q 'com.android.systemui:id/\(pinEntry\|digit_text\|key_enter\)' "$OUT/ui.xml"; then
+    adb shell input text 1234
+    adb shell input keyevent 66
+    sleep 2
+  fi
+}
+
 wait_assistant_closed() {
   local acts
   for _ in $(seq 1 45); do
@@ -149,9 +164,11 @@ if [ "$SDK" -ge 28 ]; then
   services=$(adb shell dumpsys activity services "$PKG")
   grep -q "isForeground=true" <<<"$services" || fail "o Modo viagem parou com a tela bloqueada"
   alive || fail "o app fechou com a tela bloqueada"
-  adb shell locksettings clear --old 1234 >/dev/null || true
-  adb shell input keyevent 224
-  adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
+  # Desbloqueia digitando o PIN (como a pessoa faria) e só então tira a senha: o resto do teste
+  # (inclusive a confirmação da atualização) precisa da tela desbloqueada.
+  unlock_pin
+  adb shell locksettings clear --old 1234 >/dev/null || echo "aviso: não consegui tirar a senha do emulador"
+  unlock_pin
 else
   echo "== tela bloqueada: pulado (o adb do Android $SDK não põe senha)"
 fi
@@ -219,7 +236,26 @@ JSON
     : > "$OUT/ui.xml"
     adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
     adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 || true
-    b=$(grep -io '<node[^>]*text="\(install\|update\|instalar\|atualizar\)[^"]\{0,20\}"[^>]*>' "$OUT/ui.xml" | head -1 \
+    # Tela bloqueada por cima do instalador: desbloqueia e tenta de novo.
+    if grep -q 'com.android.systemui:id/\(pinEntry\|digit_text\|key_enter\)' "$OUT/ui.xml"; then
+      echo "tela bloqueada por cima do instalador: desbloqueando"
+      unlock_pin
+      continue
+    fi
+    # Janela de erro de outro app por cima (ex.: "Pico TTS has stopped", a voz do emulador Android 6
+    # trava quando o app que a usa é fechado à força): fecha no OK e segue.
+    if grep -qi 'has stopped\|isn.t responding\|parou\|não está respondendo' "$OUT/ui.xml"; then
+      b=$(grep -o '<node[^>]*resource-id="android:id/button1"[^>]*>' "$OUT/ui.xml" | head -1 \
+        | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ') || true
+      if [ -n "$b" ]; then
+        echo "fechando janela de erro do sistema: $(grep -oi 'text="[^"]*\(stopped\|responding\|parou\)[^"]*"' "$OUT/ui.xml" | head -1)"
+        # shellcheck disable=SC2086
+        set -- $b
+        adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
+        continue
+      fi
+    fi
+    b=$(grep -io '<node[^>]*text="\(install\|update\|next\|instalar\|atualizar\|próxima\|avançar\)[^"]\{0,20\}"[^>]*>' "$OUT/ui.xml" | head -1 \
       | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ') || true
     if [ -n "$b" ]; then
       shot 09-confirmacao-do-android
