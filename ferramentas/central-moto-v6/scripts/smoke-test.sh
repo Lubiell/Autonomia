@@ -19,26 +19,30 @@ alive() { adb shell "pidof $PKG || ps -A 2>/dev/null | grep $PKG || ps | grep $P
 SDK=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 echo "== Android API $SDK"
 
-# Espera o assistente terminar sozinho (sem fala ele responde e fecha), até 45 s.
-# Mais rápido e menos frágil que um "sleep 20" fixo.
 # Roda um comando dentro da pasta de dados do app (ex.: gravar preferências de teste).
 # APK de desenvolvimento: run-as. APK final (sem depuração): adb root do emulador, devolvendo os
 # arquivos ao dono certo (usuário do app e contexto do SELinux), como se o próprio app os tivesse criado.
+# O adb do Android 6 não devolve o código de saída do comando: o resultado vem pela saída ("OK-APP").
 app_sh() {
-  local cmd="$1" uid
-  if adb shell "run-as $PKG true" >/dev/null 2>&1; then
-    adb shell "run-as $PKG sh -c '$cmd'"
-    return
+  local cmd="$1" uid out
+  if adb shell "run-as $PKG id" 2>&1 | grep -q 'uid='; then
+    out=$(adb shell "run-as $PKG sh -c '$cmd && echo OK-APP'" 2>&1)
+  else
+    if ! adb shell id 2>/dev/null | grep -q 'uid=0('; then
+      adb root >/dev/null 2>&1 || return 1
+      adb wait-for-device
+      # O adbd reinicia como root: espera até 20 s.
+      for _ in $(seq 1 20); do
+        adb shell id 2>/dev/null | grep -q 'uid=0(' && break
+        sleep 1
+      done
+      adb shell id 2>/dev/null | grep -q 'uid=0(' || { echo "adb root não funcionou neste aparelho"; return 1; }
+    fi
+    uid=$(adb shell dumpsys package "$PKG" | grep -o 'userId=[0-9]*' | head -1 | cut -d= -f2)
+    [ -n "$uid" ] || { echo "não achei o usuário do app ($PKG)"; return 1; }
+    out=$(adb shell "cd /data/data/$PKG && $cmd && for d in shared_prefs files; do if [ -d \$d ]; then chown -R $uid:$uid \$d && restorecon -R \$d || exit 1; fi; done && echo OK-APP" 2>&1)
   fi
-  if ! adb shell id 2>/dev/null | grep -q 'uid=0('; then
-    adb root >/dev/null 2>&1 || return 1
-    adb wait-for-device
-    sleep 2
-    adb shell id 2>/dev/null | grep -q 'uid=0(' || return 1
-  fi
-  uid=$(adb shell dumpsys package "$PKG" | grep -o 'userId=[0-9]*' | head -1 | cut -d= -f2)
-  [ -n "$uid" ] || return 1
-  adb shell "cd /data/data/$PKG && $cmd && for d in shared_prefs files; do if [ -d \$d ]; then chown -R $uid:$uid \$d && restorecon -R \$d; fi; done"
+  grep -q 'OK-APP' <<<"$out" || { echo "$out"; return 1; }
 }
 
 # Acende a tela, chama o desbloqueio e digita o PIN do teste (1234) se o teclado de PIN aparecer.
@@ -56,6 +60,8 @@ unlock_pin() {
   fi
 }
 
+# Espera o assistente terminar sozinho (sem fala ele responde e fecha), até 45 s.
+# Mais rápido e menos frágil que um "sleep 20" fixo.
 wait_assistant_closed() {
   local acts
   for _ in $(seq 1 45); do
