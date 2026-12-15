@@ -50,8 +50,13 @@ android {
         debug {
             signingConfigs.findByName("fixa")?.let { signingConfig = it }
         }
+        // APK que vai para o celular: sem depuração (outro programa no PC não lê os dados do app
+        // pelo cabo USB) e assinado com a chave fixa, para atualizar por cima das versões anteriores.
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("fixa") ?: signingConfigs.getByName("debug").also {
+                logger.warn("release sem chave fixa: APK assinado com a chave de debug desta máquina")
+            }
         }
     }
 

@@ -22,8 +22,9 @@ object EventLog {
     val entries: StateFlow<List<Entry>> = _entries
 
     fun add(text: String) {
-        // No logcat sai sem números de telefone; a tela do app (só do dono) mostra tudo.
-        if (BuildConfig.DEBUG) Log.i("CentralV6", redactNumbers(text))
+        // Log do sistema (logcat) só em build de desenvolvimento ou emulador, e sem números de telefone:
+        // no celular de verdade, nomes e falas ficam só na tela do app.
+        if (BuildConfig.DEBUG || Device.isEmulator) Log.i("CentralV6", redactNumbers(text))
         val e = Entry(fmt.format(Date()), text)
         _entries.update { (listOf(e) + it).take(MAX) }
     }
