@@ -18,8 +18,8 @@ Ainda **não** tem: navegação GPS, WhatsApp, previsão do tempo, modo silênci
 
 ## Instalar no celular (sem programar)
 
-1. Baixe o APK: no GitHub, abra **Actions → central-moto-v6**, entre na execução mais recente com ✔ e baixe o artefato **central-v6-apk** (vem em .zip; o arquivo dentro é `app-debug.apk`).
-2. No celular, abra o `app-debug.apk` e permita "instalar apps desconhecidos" para o navegador ou o gerenciador de arquivos.
+1. Baixe o APK: no GitHub, abra **Actions → central-moto-v6**, entre na execução mais recente com ✔ e baixe o artefato **central-v6-apk** (vem em .zip; o arquivo dentro é `app-release.apk`).
+2. No celular, abra o `app-release.apk` e permita "instalar apps desconhecidos" para o navegador ou o gerenciador de arquivos.
 3. Abra a **Central V6** → **Conceder permissões** → **Liberar acesso a notificações** (ative "Central V6").
    - Samsung / Android 13+: se aparecer **Configuração restrita**, vá em Configurações → Aplicativos → Central V6 → ⋮ (canto superior direito) → **Permitir configurações restritas**, e ative de novo.
    - Samsung: em Configurações → Aplicativos → Central V6 → Bateria, escolha **Sem restrições**, para o Modo viagem não ser fechado com a tela desligada.
@@ -32,13 +32,15 @@ Requisitos: Android 6.0 ou mais novo (testado no CI em emuladores Android 6, 12 
 Requisitos: JDK 17 ou mais novo e Android SDK (platform 36). Crie `local.properties` com `sdk.dir=/caminho/do/android-sdk`, ou defina `ANDROID_HOME`.
 
 ```bash
-./gradlew testDebugUnitTest   # testes do interpretador de comandos, contatos, bateria
-./gradlew lintDebug           # verificação do Android
-./gradlew assembleDebug       # gera app/build/outputs/apk/debug/app-debug.apk
-scripts/smoke-test.sh         # com um celular ou emulador ligado no adb: instala e testa as telas
+./gradlew testReleaseUnitTest # testes do interpretador de comandos, contatos, bateria, atualização
+./gradlew lintRelease         # verificação do Android
+./gradlew assembleRelease     # gera app/build/outputs/apk/release/app-release.apk (o que vai para o celular)
+scripts/smoke-test.sh         # com um emulador ligado no adb: instala e testa as telas
 ```
 
 O CI (`.github/workflows/central-moto-v6.yml`) roda tudo isso e um teste nos emuladores Android 6, 12 e 16 a cada mudança, e publica o APK e as capturas de tela como artefatos.
+
+O APK que vai para o celular é o de versão final (`release`): sem depuração, para que um computador ligado por cabo USB não leia os dados do app (favoritos, playlists). O teste de fumaça usa o acesso de administrador do emulador (`adb root`) para gravar dados de teste; num celular de verdade ele não consegue isso, e o app só escreve no log do sistema (`adb logcat`) quando roda em emulador.
 
 **Assinatura fixa (opcional):** sem ela, cada máquina assina o APK com uma chave diferente e o Android recusa instalar por cima ("app não instalado"; é preciso desinstalar antes, o que apaga favoritos e ajustes). Com os segredos `CENTRAL_V6_KEYSTORE_B64` (o arquivo `.jks` em base64), `CENTRAL_V6_KEYSTORE_PASSWORD` e `CENTRAL_V6_KEY_ALIAS` no repositório, todo APK do CI sai com a mesma assinatura. Localmente, as mesmas variáveis sem o `_B64` (`CENTRAL_V6_KEYSTORE` = caminho do `.jks`). O arquivo da chave nunca vai para o repositório.
 

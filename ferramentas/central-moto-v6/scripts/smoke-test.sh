@@ -6,7 +6,7 @@
 # Não testa o intercomunicador: isso só no capacete (ver docs/TESTE-NO-CAPACETE.md).
 set -euo pipefail
 
-APK="${1:-app/build/outputs/apk/debug/app-debug.apk}"
+APK="${1:-app/build/outputs/apk/release/app-release.apk}"
 OUT="${2:-build/smoke}"
 NEXT="${3:-}"
 PKG=app.centralv6
@@ -21,6 +21,26 @@ echo "== Android API $SDK"
 
 # Espera o assistente terminar sozinho (sem fala ele responde e fecha), até 45 s.
 # Mais rápido e menos frágil que um "sleep 20" fixo.
+# Roda um comando dentro da pasta de dados do app (ex.: gravar preferências de teste).
+# APK de desenvolvimento: run-as. APK final (sem depuração): adb root do emulador, devolvendo os
+# arquivos ao dono certo (usuário do app e contexto do SELinux), como se o próprio app os tivesse criado.
+app_sh() {
+  local cmd="$1" uid
+  if adb shell "run-as $PKG true" >/dev/null 2>&1; then
+    adb shell "run-as $PKG sh -c '$cmd'"
+    return
+  fi
+  if ! adb shell id 2>/dev/null | grep -q 'uid=0('; then
+    adb root >/dev/null 2>&1 || return 1
+    adb wait-for-device
+    sleep 2
+    adb shell id 2>/dev/null | grep -q 'uid=0(' || return 1
+  fi
+  uid=$(adb shell dumpsys package "$PKG" | grep -o 'userId=[0-9]*' | head -1 | cut -d= -f2)
+  [ -n "$uid" ] || return 1
+  adb shell "cd /data/data/$PKG && $cmd && for d in shared_prefs files; do if [ -d \$d ]; then chown -R $uid:$uid \$d && restorecon -R \$d; fi; done"
+}
+
 # Acende a tela, chama o desbloqueio e digita o PIN do teste (1234) se o teclado de PIN aparecer.
 unlock_pin() {
   adb shell input keyevent 224
@@ -73,8 +93,8 @@ cat > "$OUT/prefs.xml" <<'XML'
 XML
 adb push "$OUT/prefs.xml" /data/local/tmp/central-prefs.xml >/dev/null
 adb shell "chmod 644 /data/local/tmp/central-prefs.xml"
-adb shell "run-as $PKG sh -c 'mkdir -p shared_prefs && cat /data/local/tmp/central-prefs.xml > shared_prefs/central_v6.xml'" \
-  || fail "não consegui gravar as preferências de exemplo (run-as)"
+app_sh "mkdir -p shared_prefs && cat /data/local/tmp/central-prefs.xml > shared_prefs/central_v6.xml" \
+  || fail "não consegui gravar as preferências de exemplo"
 
 echo "== abre a tela inicial"
 adb shell am start -W -n "$PKG/.ui.MainActivity" >/dev/null
@@ -205,8 +225,8 @@ JSON
   sleep 2
   # App fechado (desliga o Modo viagem), aponta para o servidor de teste e zera a última consulta.
   adb shell am force-stop "$PKG"
-  adb shell "run-as $PKG sh -c 'mkdir -p files && echo http://10.0.2.2:8765 > files/update-source.txt && rm -f shared_prefs/central_v6_update.xml'" \
-    || fail "não consegui apontar o app para o servidor de teste (run-as)"
+  app_sh "mkdir -p files && echo http://10.0.2.2:8765 > files/update-source.txt && rm -f shared_prefs/central_v6_update.xml" \
+    || fail "não consegui apontar o app para o servidor de teste"
   if [ "$SDK" -ge 26 ]; then
     adb shell appops set "$PKG" REQUEST_INSTALL_PACKAGES allow
   else

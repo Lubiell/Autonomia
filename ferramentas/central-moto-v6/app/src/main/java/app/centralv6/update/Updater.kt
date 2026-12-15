@@ -19,6 +19,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.pm.PackageInfoCompat
 import app.centralv6.BuildConfig
 import app.centralv6.R
+import app.centralv6.core.Device
 import app.centralv6.core.EventLog
 import app.centralv6.core.Settings
 import app.centralv6.service.RideService
@@ -72,12 +73,12 @@ class Updater(private val context: Context, private val settings: Settings) {
     private fun apkFile(code: Int) = File(dir, "central-v6-$code.apk")
 
     /**
-     * Teste no emulador: `run-as` grava files/update-source.txt com o endereço do computador do emulador
-     * (http://10.0.2.2:porta). Qualquer outro endereço é ignorado.
+     * Teste no emulador: o teste grava files/update-source.txt com o endereço do computador do emulador
+     * (http://10.0.2.2:porta). Vale só em emulador e só com esse endereço; no celular, sempre o GitHub.
      */
     private fun source(): Pair<String, String> {
         val override = File(context.filesDir, "update-source.txt").takeIf { it.exists() }?.readText()?.trim()?.trimEnd('/')
-            ?.takeIf { UpdatePolicy.isTestSource(it) }
+            ?.takeIf { Device.isEmulator && UpdatePolicy.isTestSource(it) }
         return if (override != null) "$override/releases.json" to "$override/${UpdatePolicy.TAG_PREFIX}"
         else UpdatePolicy.RELEASES_URL to UpdatePolicy.DOWNLOAD_PREFIX
     }
