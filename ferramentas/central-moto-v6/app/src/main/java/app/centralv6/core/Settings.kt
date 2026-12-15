@@ -2,6 +2,7 @@ package app.centralv6.core
 
 import android.content.Context
 import app.centralv6.calls.Contact
+import app.centralv6.media.PlaylistChooser
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
@@ -22,7 +23,8 @@ class Settings(context: Context) {
         /** Vento e barulho: voz mais lenta, pausa a música na fala, bipe antes de ouvir. */
         val roadMode: Boolean = true,
         val musicPackage: String = "",
-        val favoritePlaylist: String = "",
+        /** Playlists salvas: "tocar minha playlist" lê os nomes e pergunta qual. */
+        val playlists: List<String> = emptyList(),
         val favorites: List<Contact> = emptyList(),
     )
 
@@ -43,10 +45,20 @@ class Settings(context: Context) {
             .putBoolean("announceTrack", v.announceTrack)
             .putBoolean("roadMode", v.roadMode)
             .putString("musicPackage", v.musicPackage)
-            .putString("favoritePlaylist", v.favoritePlaylist)
+            .putString("playlists", JSONArray(PlaylistChooser.clean(v.playlists)).toString())
             .putString("favorites", favs.toString())
             .apply()
         _values.value = v
+    }
+
+    /** Quem tinha só a "Playlist favorita" (versão anterior) começa com ela na lista. */
+    private fun loadPlaylists(): List<String> {
+        val saved = prefs.getString("playlists", null)
+            ?: return PlaylistChooser.clean(listOf(prefs.getString("favoritePlaylist", "") ?: ""))
+        return runCatching {
+            val arr = JSONArray(saved)
+            PlaylistChooser.clean((0 until arr.length()).map { arr.getString(it) })
+        }.getOrDefault(emptyList())
     }
 
     private fun load(): Values {
@@ -66,7 +78,7 @@ class Settings(context: Context) {
             announceTrack = prefs.getBoolean("announceTrack", false),
             roadMode = prefs.getBoolean("roadMode", true),
             musicPackage = prefs.getString("musicPackage", "") ?: "",
-            favoritePlaylist = prefs.getString("favoritePlaylist", "") ?: "",
+            playlists = loadPlaylists(),
             favorites = favs,
         )
     }

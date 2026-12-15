@@ -26,6 +26,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import app.centralv6.media.PlaylistChooser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -268,14 +272,48 @@ fun Dashboard(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                var playlist by remember { mutableStateOf(settings.favoritePlaylist) }
-                OutlinedTextField(
-                    value = playlist,
-                    onValueChange = { playlist = it; app.settings.update { v -> v.copy(favoritePlaylist = it) } },
-                    label = { Text("Playlist favorita (\"tocar minha playlist\")") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                // Playlists salvas: "tocar minha playlist" lê os nomes e pergunta qual tocar.
+                Text("Minhas playlists (\"tocar minha playlist\")", color = Palette.text, fontSize = 15.sp)
+                Text(
+                    "O assistente fala os nomes e pergunta qual tocar. Com uma só, toca direto. Escreva o nome como está no app de música.",
+                    color = Palette.muted, fontSize = 13.sp,
                 )
+                settings.playlists.forEachIndexed { i, name ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${i + 1}. $name", color = Palette.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { app.settings.update { v -> v.copy(playlists = v.playlists - name) } }) {
+                            Text("remover", color = Palette.bad)
+                        }
+                    }
+                }
+                if (settings.playlists.size < PlaylistChooser.MAX) {
+                    var newPlaylist by remember { mutableStateOf("") }
+                    val add = {
+                        val name = newPlaylist.trim()
+                        if (name.isNotEmpty()) app.settings.update { v -> v.copy(playlists = PlaylistChooser.clean(v.playlists + name)) }
+                        newPlaylist = ""
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = newPlaylist,
+                            onValueChange = { newPlaylist = it },
+                            label = { Text("Nome da playlist") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { add() }),
+                            modifier = Modifier.weight(1f),
+                        )
+                        Button(
+                            onClick = add,
+                            enabled = newPlaylist.isNotBlank(),
+                            modifier = Modifier.height(56.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Palette.accent, contentColor = Color.Black),
+                        ) { Text("Adicionar") }
+                    }
+                } else {
+                    Text("Limite de ${PlaylistChooser.MAX} playlists: o assistente lê todas em voz alta.", color = Palette.muted, fontSize = 13.sp)
+                }
             }
         }
 

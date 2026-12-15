@@ -47,14 +47,34 @@ echo "== instala (com permissões concedidas)"
 timeout 300 adb install -r -g "$APK" >/dev/null || fail "a instalação falhou ou travou"
 adb logcat -c
 
+echo "== grava 3 playlists de exemplo nas preferências do app (para conferir a lista na tela)"
+cat > "$OUT/prefs.xml" <<'XML'
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="playlists">[&quot;Rock Nacional&quot;,&quot;Estrada&quot;,&quot;Samba de Raiz&quot;]</string>
+</map>
+XML
+adb push "$OUT/prefs.xml" /data/local/tmp/central-prefs.xml >/dev/null
+adb shell "chmod 644 /data/local/tmp/central-prefs.xml"
+adb shell "run-as $PKG sh -c 'mkdir -p shared_prefs && cat /data/local/tmp/central-prefs.xml > shared_prefs/central_v6.xml'" \
+  || fail "não consegui gravar as preferências de exemplo (run-as)"
+
 echo "== abre a tela inicial"
 adb shell am start -W -n "$PKG/.ui.MainActivity" >/dev/null
 sleep 5
 alive || fail "o app fechou ao abrir"
 shot 01-inicio
-adb shell input swipe 500 1600 500 400 300; sleep 1; shot 02-rolagem-1
-adb shell input swipe 500 1600 500 400 300; sleep 1; shot 03-rolagem-2
-adb shell input swipe 500 1600 500 400 300; sleep 1; shot 04-rolagem-3
+# Rola até as configurações e confere que as playlists salvas aparecem na lista.
+achou=""
+for n in 1 2 3 4 5 6; do
+  adb shell input swipe 500 1600 500 400 300; sleep 1; shot "0$((n + 1))-rolagem-$n"
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 || true
+  if grep -q "Samba de Raiz" "$OUT/ui.xml" 2>/dev/null; then achou=1; break; fi
+done
+[ -n "$achou" ] || fail "a lista de playlists salvas não apareceu nas configurações"
+grep -q "Nome da playlist" "$OUT/ui.xml" || fail "o campo para adicionar playlist não apareceu"
+echo "lista de playlists na tela: ok"
 
 echo "== o botão do capacete (VOICE_COMMAND) chega na Central V6?"
 # Saída guardada antes do grep: "cmd | grep -q" com pipefail pode falhar à toa (SIGPIPE).

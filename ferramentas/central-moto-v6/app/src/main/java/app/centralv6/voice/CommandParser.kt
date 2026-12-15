@@ -10,7 +10,7 @@ object CommandParser {
     private val wakePrefixes = listOf("oi assistente", "ola assistente", "ok assistente", "ei assistente", "assistente")
 
     private val callVerbs = Regex("^(?:ligar|liga|ligue|chamar|chama|telefonar|telefona|discar|disca)(?: (?:para|pra|pro|pa|ao|a|o))? (.+)$")
-    private val playlistRe = Regex("^(?:tocar|toca|toque|tocar a|toca a|colocar|coloca|botar|bota)(?: a| o)? (?:minha |meu )?playlist(?: (?:de|do|da|chamada))?(?: (.+))?$")
+    private val playlistRe = Regex("^(?:tocar|toca|toque|tocar a|toca a|colocar|coloca|botar|bota)(?: a| o| uma| as| minhas)? (?:minha |meu )?playlists?(?: (?:de|do|da|chamada))?(?: (.+))?$")
     private val playSearchRe = Regex("^(?:tocar|toca|toque|colocar|coloca|botar|bota) (.+)$")
     // "do Spotify", "no YouTube Music": é onde tocar, não o nome da playlist ou da música.
     private val appSuffix = Regex("(?:^| )(?:do|no|na|da|pelo|pela|o|a)? ?(?:spotify|youtube music|youtube|deezer|apple music|amazon music|tidal|soundcloud|resso)$")

@@ -1,0 +1,50 @@
+package app.centralv6.media
+
+import app.centralv6.media.PlaylistChooser.Choice
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class PlaylistChooserTest {
+    private val salvas = listOf("Rock Nacional", "Estrada", "Samba de Raiz")
+
+    @Test fun perguntaComOsNomes() {
+        assertEquals("Qual playlist? Rock Nacional, Estrada ou Samba de Raiz.", PlaylistChooser.question(salvas))
+        assertEquals("Qual playlist? Rock ou Samba.", PlaylistChooser.question(listOf("Rock", "Samba")))
+    }
+
+    @Test fun respostaPeloNome() {
+        assertEquals(Choice.Picked("Estrada"), PlaylistChooser.pick(listOf("estrada"), salvas))
+        assertEquals(Choice.Picked("Samba de Raiz"), PlaylistChooser.pick(listOf("a playlist samba de raiz"), salvas))
+        assertEquals(Choice.Picked("Rock Nacional"), PlaylistChooser.pick(listOf("rock"), salvas))
+        assertEquals(Choice.Picked("Samba de Raiz"), PlaylistChooser.pick(listOf("pode ser samba"), salvas))
+    }
+
+    @Test fun respostaPelaPosicao() {
+        assertEquals(Choice.Picked("Rock Nacional"), PlaylistChooser.pick(listOf("a primeira"), salvas))
+        assertEquals(Choice.Picked("Estrada"), PlaylistChooser.pick(listOf("número 2"), salvas))
+        assertEquals(Choice.Picked("Samba de Raiz"), PlaylistChooser.pick(listOf("terceira"), salvas))
+        assertEquals(Choice.None, PlaylistChooser.pick(listOf("quarta"), salvas))
+    }
+
+    @Test fun cancelarOuNaoEntender() {
+        assertEquals(Choice.Cancel, PlaylistChooser.pick(listOf("nenhuma"), salvas))
+        assertEquals(Choice.Cancel, PlaylistChooser.pick(listOf("cancelar"), salvas))
+        assertEquals(Choice.None, PlaylistChooser.pick(listOf("pagode"), salvas))
+        assertEquals(Choice.None, PlaylistChooser.pick(emptyList(), salvas))
+        // "ra" é curto demais para casar com parte de "Samba de Raiz".
+        assertEquals(Choice.None, PlaylistChooser.pick(listOf("ra"), salvas))
+    }
+
+    @Test fun usaAProximaHipoteseSeAPrimeiraNaoServe() {
+        assertEquals(Choice.Picked("Estrada"), PlaylistChooser.pick(listOf("entrada", "estrada"), salvas))
+    }
+
+    @Test fun nomeQueSaoDuasSalvasNaoEscolheNenhuma() {
+        assertEquals(Choice.None, PlaylistChooser.pick(listOf("rock"), listOf("Rock Nacional", "Rock Internacional")))
+    }
+
+    @Test fun listaLimpa() {
+        assertEquals(listOf("Rock", "Samba"), PlaylistChooser.clean(listOf(" Rock ", "", "rock", "Samba")))
+        assertEquals(PlaylistChooser.MAX, PlaylistChooser.clean((1..10).map { "P$it" }).size)
+    }
+}

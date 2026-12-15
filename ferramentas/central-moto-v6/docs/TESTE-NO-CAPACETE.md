@@ -31,6 +31,7 @@ Faça uma ação por vez, olhe o Diagnóstico e anote o resultado. Se puder, man
 | 21 | Com o capacete desligado, toque em "Assistente de voz" na tela | ouvir "Microfone do capacete indisponível. Fale perto do celular." | |
 | 22 | De luva: "ligar para [contato]" e, na pergunta, toque no botão grande **Não** da tela | "Ligação cancelada" e nada é discado; no Diagnóstico, `Confirmação pela tela: não`. Repita tocando em **Sim**: liga | |
 | 23 | De luva: ligue e desligue o **Modo viagem** tocando em qualquer ponto da faixa dele | a faixa toda responde, não só a chavinha | |
+| 24 | Salve 2 ou 3 playlists em **Minhas playlists** e diga "tocar minha playlist" | o assistente fala os nomes e pergunta qual; responda o nome (ou "a segunda") e ela toca. Repita tocando no botão da playlist na tela. Com uma só salva, toca direto | |
 
 **Se o item 6 abrir o Bixby ou o Google Assistente em vez da Central V6 (Samsung):** Configurações → Aplicativos → Escolher aplicativos padrão → **Aplicativo de assistente digital** → "Nenhum", e teste de novo. Em alguns celulares o diálogo "abrir com" só aparece se houver mais de um app de voz. Anote o modelo do celular e o que aconteceu.
 

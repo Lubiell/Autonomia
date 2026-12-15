@@ -9,7 +9,7 @@ App Android (Kotlin) que transforma o celular numa central para o intercomunicad
 ## O que funciona nesta versão
 
 - **Painel** escuro com botões grandes: status do capacete (chamadas/música/microfone), Bluetooth, bateria, música atual com ⏮ ⏯ ⏭ e volume, favoritos, rediscar.
-- **Assistente de voz** (botão do capacete ou da tela): "próxima música", "voltar música", "pausar", "tocar", "aumentar/diminuir volume", "que música é essa", "tocar minha playlist", "tocar a playlist rock", "ligar para João", "ligar para minha esposa" (apelido de favorito), "rediscar", "atender", "recusar", "cancelar ligação", "quem está ligando", "quanto está a bateria", "cancelar".
+- **Assistente de voz** (botão do capacete ou da tela): "próxima música", "voltar música", "pausar", "tocar", "aumentar/diminuir volume", "que música é essa", "tocar minha playlist" (lê as playlists salvas no app, até 6, e pergunta qual; responda o nome, "a segunda" ou toque no botão), "tocar a playlist rock", "ligar para João", "ligar para minha esposa" (apelido de favorito), "rediscar", "atender", "recusar", "cancelar ligação", "quem está ligando", "quanto está a bateria", "cancelar".
 - **Segurança:** frase não entendida não executa nada. Com dois contatos parecidos, o app pergunta. Ligação só depois de você dizer "sim" (dá para desligar a confirmação).
 - **Modo viagem** (funciona com a tela desligada): anuncia quem liga, avisa chamada perdida, retoma a música após a ligação, avisa bateria fraca (20/10/5%) e queda do capacete, e informa a duração da viagem ao desligar.
 - **Diagnóstico:** mostra na tela tudo o que o capacete manda para o celular.
