@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Teste de fumaça da Central V6 num Android de verdade ou emulador, via adb.
 # Instala o APK, abre as telas, liga o Modo viagem e confere que nada travou.
-# Uso: scripts/smoke-test.sh [caminho-do-apk] [pasta-de-saida]
+# Uso: scripts/smoke-test.sh [caminho-do-apk] [pasta-de-saida] [apk-da-proxima-versao]
+# Com o 3º argumento (mesmo app, versionCode maior, mesma assinatura), testa a atualização automática.
 # Não testa o intercomunicador: isso só no capacete (ver docs/TESTE-NO-CAPACETE.md).
 set -euo pipefail
 
 APK="${1:-app/build/outputs/apk/debug/app-debug.apk}"
 OUT="${2:-build/smoke}"
+NEXT="${3:-}"
 PKG=app.centralv6
 mkdir -p "$OUT"
 
@@ -143,6 +145,81 @@ if [ "$SDK" -ge 28 ]; then
   adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
 else
   echo "== tela bloqueada: pulado (o adb do Android $SDK não põe senha)"
+fi
+
+# versionCode instalado (dumpsys gravado no aparelho e puxado: no Android 6 a saída longa chega cortada).
+installed_code() {
+  adb shell "dumpsys package $PKG > /data/local/tmp/pkg.txt"
+  adb pull /data/local/tmp/pkg.txt "$OUT/pkg.txt" >/dev/null 2>&1 || true
+  grep -o 'versionCode=[0-9]*' "$OUT/pkg.txt" 2>/dev/null | head -1 | cut -d= -f2
+}
+
+echo "== a consulta de atualização rodou ao abrir o app (GitHub de verdade)?"
+grep -E "Atualização: (nenhuma versão nova|falha ao consultar|versão)" <(adb logcat -d -s CentralV6) | tail -2 \
+  || fail "o app não consultou a atualização ao abrir"
+
+if [ -n "$NEXT" ]; then
+  echo "== atualização automática: o app baixa e instala uma versão mais nova servida pelo computador"
+  before=$(installed_code)
+  [ -n "$before" ] || fail "não consegui ler a versão instalada"
+  next=$((before + 1))
+  srv="$OUT/servidor"
+  mkdir -p "$srv/central-v6-$next"
+  cp "$NEXT" "$srv/central-v6-$next/central-v6.apk"
+  # O emulador enxerga o computador em 10.0.2.2. Formato igual ao da API do GitHub.
+  cat > "$srv/releases.json" <<JSON
+[{"tag_name": "central-v6-$next", "draft": false, "prerelease": false,
+  "assets": [{"name": "central-v6.apk", "browser_download_url": "http://10.0.2.2:8765/central-v6-$next/central-v6.apk"}]}]
+JSON
+  python3 -m http.server 8765 --bind 127.0.0.1 --directory "$srv" > "$OUT/servidor.log" 2>&1 &
+  SRV=$!
+  trap 'kill "$SRV" 2>/dev/null || true' EXIT
+  sleep 2
+  # App fechado (desliga o Modo viagem), aponta para o servidor de teste e zera a última consulta.
+  adb shell am force-stop "$PKG"
+  adb shell "run-as $PKG sh -c 'mkdir -p files && echo http://10.0.2.2:8765 > files/update-source.txt && rm -f shared_prefs/central_v6_update.xml'" \
+    || fail "não consegui apontar o app para o servidor de teste (run-as)"
+  if [ "$SDK" -ge 26 ]; then
+    adb shell appops set "$PKG" REQUEST_INSTALL_PACKAGES allow
+  else
+    adb shell settings put secure install_non_market_apps 1
+  fi
+  adb logcat -c
+  adb shell am start -W -n "$PKG/.ui.MainActivity" >/dev/null
+  baixou=""
+  for _ in $(seq 1 60); do
+    logs=$(adb logcat -d -s CentralV6)
+    if grep -q "versão $next baixada" <<<"$logs"; then baixou=1; break; fi
+    if grep -q "Atualização: versão $next recusada\|falha ao consultar" <<<"$logs"; then break; fi
+    sleep 1
+  done
+  grep "Atualização" <<<"$logs" | tail -4 || true
+  [ -n "$baixou" ] || fail "o app não baixou a versão $next"
+  shot 08-atualizacao-baixada
+
+  # Toque na notificação = abre o app com a ação de instalar.
+  adb shell am start -n "$PKG/.ui.MainActivity" -a app.centralv6.INSTALL_UPDATE >/dev/null
+  now=""
+  for _ in $(seq 1 30); do
+    sleep 2
+    now=$(installed_code)
+    [ "$now" = "$next" ] && break
+    # Confirmação do Android ("Install"/"Update"/"Instalar"/"Atualizar"): toca se aparecer.
+    : > "$OUT/ui.xml"
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 || true
+    b=$(grep -io '<node[^>]*text="\(install\|update\|instalar\|atualizar\)"[^>]*>' "$OUT/ui.xml" | head -1 \
+      | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ') || true
+    if [ -n "$b" ]; then
+      shot 09-confirmacao-do-android
+      # shellcheck disable=SC2086
+      set -- $b
+      adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
+    fi
+  done
+  [ "$now" = "$next" ] || { adb logcat -d -s CentralV6 | grep "Atualização" | tail -5; fail "a atualização não instalou (versão $now, esperada $next)"; }
+  echo "atualização instalada: versão $before -> $now"
+  kill "$SRV" 2>/dev/null || true
 fi
 
 echo "== erros fatais no log?"

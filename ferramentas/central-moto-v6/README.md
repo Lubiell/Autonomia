@@ -42,6 +42,8 @@ O CI (`.github/workflows/central-moto-v6.yml`) roda tudo isso e um teste nos emu
 
 **Assinatura fixa (opcional):** sem ela, cada máquina assina o APK com uma chave diferente e o Android recusa instalar por cima ("app não instalado"; é preciso desinstalar antes, o que apaga favoritos e ajustes). Com os segredos `CENTRAL_V6_KEYSTORE_B64` (o arquivo `.jks` em base64), `CENTRAL_V6_KEYSTORE_PASSWORD` e `CENTRAL_V6_KEY_ALIAS` no repositório, todo APK do CI sai com a mesma assinatura. Localmente, as mesmas variáveis sem o `_B64` (`CENTRAL_V6_KEYSTORE` = caminho do `.jks`). O arquivo da chave nunca vai para o repositório.
 
+**Atualização automática:** a cada mudança que entra no `main`, o CI publica uma *release* `central-v6-<versão>` com o arquivo `central-v6.apk`, desde que o APK esteja assinado com a chave fixa (sem os segredos, o passo avisa e não publica). O número da versão é a contagem de commits (`git rev-list --count HEAD`). O app consulta as releases do GitHub ao abrir e a cada 12 h (nunca com o Modo viagem ligado), baixa a versão nova, confere nome do pacote, número da versão e assinatura, e avisa: **Instalar atualização** na tela ou na notificação. O Android pede um toque para confirmar a instalação de app fora da Play Store; a primeira vez também pede para liberar "instalar apps desconhecidos" para a Central V6. Dá para desligar em **Atualização → Atualizar automaticamente**.
+
 ## Estrutura
 
 ```
@@ -59,4 +61,4 @@ docs/                             análise técnica e roteiro de teste no capace
 
 ## Privacidade
 
-Favoritos e preferências ficam só no celular. O app não envia nada para servidor próprio. O reconhecimento de voz é feito pelo serviço de voz do Android (normalmente o Google), como em qualquer assistente.
+Favoritos e preferências ficam só no celular. O app não envia nada para servidor próprio. A única conexão que o próprio app faz é com o GitHub, para ver se há versão nova (sem enviar dados seus); dá para desligar em **Atualização**. O reconhecimento de voz é feito pelo serviço de voz do Android (normalmente o Google), como em qualquer assistente.

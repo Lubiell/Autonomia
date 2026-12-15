@@ -6,6 +6,8 @@ import app.centralv6.calls.CallManager
 import app.centralv6.core.Settings
 import app.centralv6.media.MediaHub
 import app.centralv6.speech.Speaker
+import app.centralv6.update.UpdateJobService
+import app.centralv6.update.Updater
 
 /** Ponto único que cria e guarda os componentes do app (sem biblioteca de injeção). */
 class CentralApp : Application() {
@@ -14,6 +16,7 @@ class CentralApp : Application() {
     lateinit var headset: HeadsetMonitor; private set
     lateinit var media: MediaHub; private set
     lateinit var calls: CallManager; private set
+    lateinit var updater: Updater; private set
 
     override fun onCreate() {
         super.onCreate()
@@ -22,6 +25,8 @@ class CentralApp : Application() {
         headset = HeadsetMonitor(this).also { it.start() }
         media = MediaHub(this).also { it.start() }
         calls = CallManager(this, settings)
+        updater = Updater(this, settings)
+        UpdateJobService.schedule(this)
     }
 }
 

@@ -23,6 +23,8 @@ class Settings(context: Context) {
         /** Vento e barulho: voz mais lenta, pausa a música na fala, bipe antes de ouvir. */
         val roadMode: Boolean = true,
         val musicPackage: String = "",
+        /** Baixa versões novas sozinho (nunca com o Modo viagem ligado) e avisa para instalar. */
+        val autoUpdate: Boolean = true,
         /** Playlists salvas: "tocar minha playlist" lê os nomes e pergunta qual. */
         val playlists: List<String> = emptyList(),
         val favorites: List<Contact> = emptyList(),
@@ -45,6 +47,7 @@ class Settings(context: Context) {
             .putBoolean("announceTrack", v.announceTrack)
             .putBoolean("roadMode", v.roadMode)
             .putString("musicPackage", v.musicPackage)
+            .putBoolean("autoUpdate", v.autoUpdate)
             .putString("playlists", JSONArray(PlaylistChooser.clean(v.playlists)).toString())
             .putString("favorites", favs.toString())
             .apply()
@@ -78,6 +81,7 @@ class Settings(context: Context) {
             announceTrack = prefs.getBoolean("announceTrack", false),
             roadMode = prefs.getBoolean("roadMode", true),
             musicPackage = prefs.getString("musicPackage", "") ?: "",
+            autoUpdate = prefs.getBoolean("autoUpdate", true),
             playlists = loadPlaylists(),
             favorites = favs,
         )

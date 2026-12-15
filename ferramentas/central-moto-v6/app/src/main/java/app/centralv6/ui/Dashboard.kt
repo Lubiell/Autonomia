@@ -30,6 +30,11 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import app.centralv6.media.PlaylistChooser
+import app.centralv6.update.Updater
+import app.centralv6.BuildConfig
+import android.app.Activity
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -313,6 +318,41 @@ fun Dashboard(
                     }
                 } else {
                     Text("Limite de ${PlaylistChooser.MAX} playlists: o assistente lê todas em voz alta.", color = Palette.muted, fontSize = 13.sp)
+                }
+            }
+        }
+
+        // Atualização automática
+        item {
+            val update by app.updater.state.collectAsState()
+            val scope = rememberCoroutineScope()
+            Card {
+                Text("Atualização", color = Palette.muted, fontSize = 14.sp)
+                Text("Versão instalada: ${BuildConfig.VERSION_NAME}", color = Palette.text, fontSize = 16.sp)
+                Toggle("Atualizar automaticamente (baixa sozinho, nunca com o Modo viagem ligado)", settings.autoUpdate) { c ->
+                    app.settings.update { it.copy(autoUpdate = c) }
+                }
+                Text(
+                    when (val u = update) {
+                        Updater.State.Idle -> "Confere a cada 12 h e ao abrir o app."
+                        Updater.State.Checking -> "Procurando…"
+                        Updater.State.UpToDate -> "Você está na versão mais nova."
+                        is Updater.State.Downloading -> "Baixando a versão ${u.versionCode}…"
+                        is Updater.State.Ready -> "Versão ${u.versionCode} pronta para instalar."
+                        is Updater.State.Failed -> u.message
+                    },
+                    color = Palette.muted, fontSize = 14.sp,
+                )
+                Spacer(Modifier.height(8.dp))
+                val ready = update as? Updater.State.Ready
+                if (ready != null) {
+                    WideButton("Instalar atualização (versão ${ready.versionCode})", Palette.accent, Color.Black, height = 64) {
+                        (ctx as? Activity)?.let(app.updater::install)
+                    }
+                } else {
+                    WideButton("Procurar atualização agora", Palette.cardHigh, Palette.text, height = 56) {
+                        scope.launch { app.updater.checkAndDownload(force = true) }
+                    }
                 }
             }
         }
