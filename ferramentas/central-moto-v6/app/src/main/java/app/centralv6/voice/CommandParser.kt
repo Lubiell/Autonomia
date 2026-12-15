@@ -12,6 +12,9 @@ object CommandParser {
     private val callVerbs = Regex("^(?:ligar|liga|ligue|chamar|chama|telefonar|telefona|discar|disca)(?: (?:para|pra|pro|pa|ao|a|o))? (.+)$")
     private val playlistRe = Regex("^(?:tocar|toca|toque|tocar a|toca a|colocar|coloca|botar|bota)(?: a| o)? (?:minha |meu )?playlist(?: (?:de|do|da|chamada))?(?: (.+))?$")
     private val playSearchRe = Regex("^(?:tocar|toca|toque|colocar|coloca|botar|bota) (.+)$")
+    // "do Spotify", "no YouTube Music": é onde tocar, não o nome da playlist ou da música.
+    private val appSuffix = Regex("(?:^| )(?:do|no|na|da|pelo|pela|o|a)? ?(?:spotify|youtube music|youtube|deezer|apple music|amazon music|tidal|soundcloud|resso)$")
+    private fun withoutApp(q: String) = q.replace(appSuffix, "").trim()
 
     fun parse(raw: String): Command {
         var t = Text.normalize(raw)
@@ -38,7 +41,8 @@ object CommandParser {
         // Mídia
         when {
             t.matches(Regex("^(?:proxima|proximo|pular|pula|avancar|avanca)(?: (?:musica|faixa|cancao))?$")) ||
-                t.matches(Regex("^(?:passar|passa) (?:a )?(?:musica|faixa)$")) -> return Command.Next
+                t.matches(Regex("^(?:passar|passa) (?:a )?(?:musica|faixa)$")) ||
+                t.matches(Regex("^(?:trocar|troca|mudar|muda) (?:a |de )?(?:musica|faixa)$")) -> return Command.Next
             t.matches(Regex("^(?:voltar|volta|anterior)(?: a)?(?: (?:musica|faixa))?(?: anterior)?$")) ||
                 t.matches(Regex("^(?:musica|faixa) anterior$")) -> return Command.Previous
             t.matches(Regex("^(?:pausar|pausa|pause|parar|para)(?: a)?(?: (?:musica|som|audio))?$")) -> return Command.Pause
@@ -51,10 +55,13 @@ object CommandParser {
             t.matches(Regex("^(?:tocar|toca|toque|continuar|continua|play|retomar|soltar o som)(?: a)?(?: musica)?$")) -> return Command.Play
         }
         playlistRe.find(t)?.let { m ->
-            val name = m.groupValues[1].trim()
+            val name = withoutApp(m.groupValues[1].trim())
             return Command.PlaySearch(name.ifEmpty { null }, playlist = true)
         }
-        playSearchRe.find(t)?.let { m -> return Command.PlaySearch(m.groupValues[1].trim(), playlist = false) }
+        playSearchRe.find(t)?.let { m ->
+            val q = withoutApp(m.groupValues[1].trim())
+            return if (q.isEmpty()) Command.Play else Command.PlaySearch(q, playlist = false)
+        }
 
         // Outros
         when {
