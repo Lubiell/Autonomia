@@ -9,7 +9,7 @@ object UpdatePolicy {
     const val REPO = "Lubiell/Autonomia"
     const val TAG_PREFIX = "central-v6-"
     const val ASSET = "central-v6.apk"
-    const val RELEASES_URL = "https://api.github.com/repos/$REPO/releases?per_page=30"
+    const val RELEASES_URL = "https://api.github.com/repos/$REPO/releases?per_page=100"
     const val DOWNLOAD_PREFIX = "https://github.com/$REPO/releases/download/$TAG_PREFIX"
     /** Ao abrir o app, no máximo uma consulta a cada 6 h (o agendamento roda a cada 12 h). */
     const val MIN_INTERVAL_MS = 6 * 60 * 60 * 1000L
@@ -19,6 +19,11 @@ object UpdatePolicy {
     data class Release(val versionCode: Int, val apkUrl: String)
 
     private val tagRe = Regex("^" + Regex.escape(TAG_PREFIX) + "(\\d+)$")
+
+    private val testSourceRe = Regex("""^http://10\.0\.2\.2(:\d{1,5})?$""")
+
+    /** Endereço de teste aceito só se for o computador do emulador (10.0.2.2). */
+    fun isTestSource(url: String): Boolean = testSourceRe.matches(url)
 
     fun versionFromTag(tag: String): Int? = tagRe.find(tag)?.groupValues?.get(1)?.toIntOrNull()
 

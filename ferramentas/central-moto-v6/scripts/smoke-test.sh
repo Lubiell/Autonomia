@@ -149,9 +149,11 @@ fi
 
 # versionCode instalado (dumpsys gravado no aparelho e puxado: no Android 6 a saída longa chega cortada).
 installed_code() {
-  adb shell "dumpsys package $PKG > /data/local/tmp/pkg.txt"
+  # Vazio se não der para ler (o chamador trata); nunca derruba o script pelo set -e.
+  : > "$OUT/pkg.txt"
+  adb shell "dumpsys package $PKG > /data/local/tmp/pkg.txt" >/dev/null 2>&1 || true
   adb pull /data/local/tmp/pkg.txt "$OUT/pkg.txt" >/dev/null 2>&1 || true
-  grep -o 'versionCode=[0-9]*' "$OUT/pkg.txt" 2>/dev/null | head -1 | cut -d= -f2
+  { grep -o 'versionCode=[0-9]*' "$OUT/pkg.txt" || true; } | head -1 | cut -d= -f2
 }
 
 echo "== a consulta de atualização rodou ao abrir o app (GitHub de verdade)?"
@@ -204,11 +206,11 @@ JSON
     sleep 2
     now=$(installed_code)
     [ "$now" = "$next" ] && break
-    # Confirmação do Android ("Install"/"Update"/"Instalar"/"Atualizar"): toca se aparecer.
+    # Confirmação do Android ("Install", "Update", "Install anyway", "Instalar", "Atualizar"…): toca se aparecer.
     : > "$OUT/ui.xml"
     adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
     adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 || true
-    b=$(grep -io '<node[^>]*text="\(install\|update\|instalar\|atualizar\)"[^>]*>' "$OUT/ui.xml" | head -1 \
+    b=$(grep -io '<node[^>]*text="\(install\|update\|instalar\|atualizar\)[^"]\{0,20\}"[^>]*>' "$OUT/ui.xml" | head -1 \
       | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ') || true
     if [ -n "$b" ]; then
       shot 09-confirmacao-do-android

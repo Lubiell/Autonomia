@@ -26,9 +26,6 @@ jobs:
   build:
     name: testes, lint e APK
     runs-on: ubuntu-latest
-    env:
-      CENTRAL_V6_KEYSTORE_PASSWORD: ${{ secrets.CENTRAL_V6_KEYSTORE_PASSWORD }}
-      CENTRAL_V6_KEY_ALIAS: ${{ secrets.CENTRAL_V6_KEY_ALIAS }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,9 +45,15 @@ jobs:
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/central-v6.jks"
           echo "CENTRAL_V6_KEYSTORE=$RUNNER_TEMP/central-v6.jks" >> "$GITHUB_ENV"
       - name: Testes unitários, lint Android e APK
+        env:
+          CENTRAL_V6_KEYSTORE_PASSWORD: ${{ secrets.CENTRAL_V6_KEYSTORE_PASSWORD }}
+          CENTRAL_V6_KEY_ALIAS: ${{ secrets.CENTRAL_V6_KEY_ALIAS }}
         run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
       # Mesmo app com versionCode +1 e a mesma assinatura: o emulador testa a atualização com ele.
       - name: APK da "próxima versão" (teste de atualização)
+        env:
+          CENTRAL_V6_KEYSTORE_PASSWORD: ${{ secrets.CENTRAL_V6_KEYSTORE_PASSWORD }}
+          CENTRAL_V6_KEY_ALIAS: ${{ secrets.CENTRAL_V6_KEY_ALIAS }}
         run: |
           code=$(git rev-list --count HEAD)
           mkdir -p build/proxima
@@ -187,8 +190,15 @@ jobs:
           fi
           code=$("$BT/aapt2" dump badging "$apk" | grep -o "versionCode='[0-9]*'" | grep -o '[0-9]\+')
           tag="central-v6-$code"
-          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "$tag já publicada"; exit 0; fi
           cp "$apk" "$RUNNER_TEMP/central-v6.apk"
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # Já existe: confere que o APK subiu (uma execução anterior pode ter falhado no envio).
+            if gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -qx central-v6.apk; then
+              echo "$tag já publicada"; exit 0
+            fi
+            gh release upload "$tag" "$RUNNER_TEMP/central-v6.apk" -R "$GITHUB_REPOSITORY"
+            echo "APK enviado para a release existente $tag" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
           gh release create "$tag" "$RUNNER_TEMP/central-v6.apk" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Central V6 0.3.$code" --latest=false \
             --notes "Versão da Central V6 para a atualização automática do app (commit $GITHUB_SHA)."

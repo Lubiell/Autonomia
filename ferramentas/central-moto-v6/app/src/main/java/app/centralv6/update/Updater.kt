@@ -71,10 +71,14 @@ class Updater(private val context: Context, private val settings: Settings) {
 
     private fun apkFile(code: Int) = File(dir, "central-v6-$code.apk")
 
-    /** Teste no emulador: `run-as` grava files/update-source.txt com outro endereço (ex.: http://10.0.2.2:8765). */
+    /**
+     * Teste no emulador: `run-as` grava files/update-source.txt com o endereço do computador do emulador
+     * (http://10.0.2.2:porta). Qualquer outro endereço é ignorado.
+     */
     private fun source(): Pair<String, String> {
         val override = File(context.filesDir, "update-source.txt").takeIf { it.exists() }?.readText()?.trim()?.trimEnd('/')
-        return if (!override.isNullOrEmpty()) "$override/releases.json" to "$override/${UpdatePolicy.TAG_PREFIX}"
+            ?.takeIf { UpdatePolicy.isTestSource(it) }
+        return if (override != null) "$override/releases.json" to "$override/${UpdatePolicy.TAG_PREFIX}"
         else UpdatePolicy.RELEASES_URL to UpdatePolicy.DOWNLOAD_PREFIX
     }
 
@@ -92,11 +96,14 @@ class Updater(private val context: Context, private val settings: Settings) {
             }
             (_state.value as? State.Ready)?.let { ready -> if (!force) return@withContext ready }
             _state.value = State.Checking
+            var offline = false
             val result = runCatching { checkNow() }.getOrElse { e ->
+                offline = true
                 EventLog.add("Atualização: falha ao consultar (${e.javaClass.simpleName}: ${e.message})")
                 State.Failed("Sem conexão com o GitHub. Tente de novo mais tarde.")
             }
-            prefs.edit().putLong(KEY_LAST, now).apply()
+            // Sem conexão: não conta como consulta feita, para tentar de novo na próxima abertura.
+            if (!offline) prefs.edit().putLong(KEY_LAST, now).apply()
             _state.value = result
             result
         }
@@ -114,8 +121,8 @@ class Updater(private val context: Context, private val settings: Settings) {
         if (!target.exists()) {
             _state.value = State.Downloading(release.versionCode)
             dir.mkdirs()
-            dir.listFiles()?.forEach { it.delete() }
             val tmp = File(dir, "baixando.tmp")
+            tmp.delete()
             get(release.apkUrl).use { conn -> conn.inputStream.use { input -> tmp.outputStream().use { input.copyTo(it) } } }
             verify(tmp, release.versionCode)?.let { problem ->
                 tmp.delete()
@@ -124,6 +131,8 @@ class Updater(private val context: Context, private val settings: Settings) {
             }
             if (!tmp.renameTo(target)) error("não consegui salvar o arquivo baixado")
         }
+        // Só agora, com a versão nova conferida, apaga as baixadas antes.
+        dir.listFiles()?.filter { it != target }?.forEach { it.delete() }
         prefs.edit().putInt(KEY_PENDING, release.versionCode).apply()
         EventLog.add("Atualização: versão ${release.versionCode} baixada (instalada: $currentCode)")
         notifyReady(release.versionCode)

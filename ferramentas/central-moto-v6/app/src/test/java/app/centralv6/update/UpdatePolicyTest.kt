@@ -57,4 +57,13 @@ class UpdatePolicyTest {
         // Relógio voltou.
         assertEquals(true, UpdatePolicy.shouldCheck(5 * h, 9 * h, riding = false, autoUpdate = true, force = false))
     }
+
+    @Test fun enderecoDeTesteSoDoEmulador() {
+        assertEquals(true, UpdatePolicy.isTestSource("http://10.0.2.2:8765"))
+        assertEquals(true, UpdatePolicy.isTestSource("http://10.0.2.2"))
+        assertEquals(false, UpdatePolicy.isTestSource("http://10.0.2.2.exemplo.com"))
+        assertEquals(false, UpdatePolicy.isTestSource("http://10.0.2.2:8765@exemplo.com"))
+        assertEquals(false, UpdatePolicy.isTestSource("https://exemplo.com"))
+        assertEquals(false, UpdatePolicy.isTestSource("http://192.168.0.10:8765"))
+    }
 }

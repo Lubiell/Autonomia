@@ -7,18 +7,25 @@ import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
 import app.centralv6.central
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-/** Confere atualização em segundo plano a cada 12 h, com internet (do próprio Android, sem biblioteca). */
+/** Confere atualização em segundo plano a cada 12 h, só no Wi-Fi ou outra rede sem cobrança por dados. */
 class UpdateJobService : JobService() {
     private var work: Job? = null
 
     override fun onStartJob(params: JobParameters): Boolean {
         work = CoroutineScope(Dispatchers.IO).launch {
-            runCatching { central.updater.checkAndDownload(force = false) }
+            try {
+                central.updater.checkAndDownload(force = false)
+            } catch (e: CancellationException) {
+                throw e // onStopJob: o Android já encerrou o job
+            } catch (_: Exception) {
+                // falha já registrada no Diagnóstico pelo Updater
+            }
             jobFinished(params, false)
         }
         return true
@@ -37,7 +44,7 @@ class UpdateJobService : JobService() {
             val js = context.getSystemService(JobScheduler::class.java) ?: return
             if (js.allPendingJobs.any { it.id == JOB_ID }) return
             val job = JobInfo.Builder(JOB_ID, ComponentName(context, UpdateJobService::class.java))
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
                 .setPeriodic(EVERY_MS)
                 .setPersisted(true) // continua depois de reiniciar o celular
                 .build()
