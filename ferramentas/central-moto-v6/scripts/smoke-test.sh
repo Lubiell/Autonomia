@@ -38,7 +38,10 @@ app_sh() {
       done
       adb shell id 2>/dev/null | grep -q 'uid=0(' || { echo "adb root não funcionou neste aparelho"; return 1; }
     fi
-    uid=$(adb shell dumpsys package "$PKG" | grep -o 'userId=[0-9]*' | head -1 | cut -d= -f2)
+    # Usuário do app: dono da pasta dele; senão pm (Android 8+); senão dumpsys (userId= ou appId=).
+    uid=$(adb shell stat -c %u "/data/data/$PKG" 2>/dev/null | tr -d '\r' | grep -x '[0-9]\+' || true)
+    [ -n "$uid" ] || uid=$(adb shell pm list packages -U "$PKG" 2>/dev/null | grep -o 'uid:[0-9]*' | head -1 | cut -d: -f2 || true)
+    [ -n "$uid" ] || uid=$(adb shell dumpsys package "$PKG" | grep -o '\(userId\|appId\)=[0-9]*' | head -1 | cut -d= -f2 || true)
     [ -n "$uid" ] || { echo "não achei o usuário do app ($PKG)"; return 1; }
     out=$(adb shell "cd /data/data/$PKG && $cmd && for d in shared_prefs files; do if [ -d \$d ]; then chown -R $uid:$uid \$d && restorecon -R \$d || exit 1; fi; done && echo OK-APP" 2>&1)
   fi
