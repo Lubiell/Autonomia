@@ -68,6 +68,7 @@ shot 01-inicio
 achou=""
 for n in 1 2 3 4 5 6; do
   adb shell input swipe 500 1600 500 400 300; sleep 1; shot "0$((n + 1))-rolagem-$n"
+  : > "$OUT/ui.xml"  # sem o dump desta tela, não sobra o da anterior
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
   adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 || true
   if grep -q "Samba de Raiz" "$OUT/ui.xml" 2>/dev/null; then achou=1; break; fi

@@ -43,6 +43,19 @@ class PlaylistChooserTest {
         assertEquals(Choice.None, PlaylistChooser.pick(listOf("rock"), listOf("Rock Nacional", "Rock Internacional")))
     }
 
+    @Test fun nomesQueParecemOutraCoisa() {
+        // Revisão: "playlist 2" não pode virar "a segunda"; "Nada" é nome, não cancelar.
+        assertEquals(Choice.Picked("Playlist 2"), PlaylistChooser.pick(listOf("playlist 2"), listOf("Rock", "Playlist 2")))
+        assertEquals(Choice.Picked("Nada"), PlaylistChooser.pick(listOf("nada"), listOf("Rock", "Nada")))
+        // Playlist de nome curto não casa com qualquer resposta que contenha a letra.
+        assertEquals(Choice.Picked("Rock"), PlaylistChooser.pick(listOf("a segunda opção"), listOf("A", "Rock")))
+    }
+
+    @Test fun posicaoComPalavrasDepois() {
+        assertEquals(Choice.Picked("Estrada"), PlaylistChooser.pick(listOf("a segunda por favor"), salvas))
+        assertEquals(Choice.Picked("Rock Nacional"), PlaylistChooser.pick(listOf("primeira opção"), salvas))
+    }
+
     @Test fun listaLimpa() {
         assertEquals(listOf("Rock", "Samba"), PlaylistChooser.clean(listOf(" Rock ", "", "rock", "Samba")))
         assertEquals(PlaylistChooser.MAX, PlaylistChooser.clean((1..10).map { "P$it" }).size)

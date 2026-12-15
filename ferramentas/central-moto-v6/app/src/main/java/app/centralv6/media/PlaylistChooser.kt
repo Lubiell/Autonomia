@@ -41,17 +41,26 @@ object PlaylistChooser {
     fun pick(options: List<String>, names: List<String>): Choice {
         val normNames = names.map(Text::normalize)
         for (raw in options) {
-            val t = Text.normalize(raw).replace(filler, "").trim()
+            val full = Text.normalize(raw)
+            // Nome inteiro primeiro, antes de tirar palavras: "Playlist 2" ou "Nada" são nomes válidos.
+            normNames.indexOf(full).takeIf { it >= 0 }?.let { return Choice.Picked(names[it]) }
+            val t = full.replace(filler, "").trim()
             if (t.isEmpty()) continue
-            if (t in cancelWords) return Choice.Cancel
             normNames.indexOf(t).takeIf { it >= 0 }?.let { return Choice.Picked(names[it]) }
+            if (t in cancelWords) return Choice.Cancel
             val idx = ordinals.indexOfFirst { t in it }
             if (idx in names.indices) return Choice.Picked(names[idx])
-            // Parte do nome ("estrada" para "Estrada 2025"), com 3 letras ou mais.
+            // Parte do nome ("estrada" para "Estrada 2025"), com 3 letras ou mais dos dois lados:
+            // senão uma playlist "A" casaria com qualquer resposta que tenha a letra a.
             if (t.length >= 3) {
-                val hits = normNames.indices.filter { normNames[it].contains(t) || t.contains(normNames[it]) }
+                val hits = normNames.indices.filter { i ->
+                    normNames[i].contains(t) || (normNames[i].length >= 3 && t.contains(normNames[i]))
+                }
                 if (hits.size == 1) return Choice.Picked(names[hits.single()])
             }
+            // "a primeira por favor", "segunda opção": vale a primeira palavra.
+            val first = ordinals.indexOfFirst { t.substringBefore(' ') in it }
+            if (first in names.indices) return Choice.Picked(names[first])
         }
         return Choice.None
     }
