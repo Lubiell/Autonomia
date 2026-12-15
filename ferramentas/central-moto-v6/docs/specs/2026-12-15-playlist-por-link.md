@@ -14,10 +14,10 @@ Hoje a playlist é salva só pelo nome e tocada por busca no app de música. Pla
   3. Se nenhum funcionar, buscar pelo nome, como hoje.
 
   Cada caminho fica registrado no Diagnóstico.
-- Armazenamento:
-  - A chave nova `playlists2` guarda `[{"nome":..,"spotify":"ID"}]`.
-  - A chave antiga `playlists` continua com a lista só de nomes. Uma versão anterior, se voltar, segue funcionando.
-  - Na primeira leitura, as playlists já salvas por nome são migradas sem link.
+- Armazenamento (ajustado na implementação: mais simples que a lista de objetos planejada antes):
+  - A chave `playlists` continua igual, com a lista só de nomes. Nada a migrar: as playlists já salvas continuam valendo, sem link.
+  - A chave nova `playlistsSpotify` guarda `{"nome": "ID"}`, só para as adicionadas pelo link. O link de uma playlist removida é apagado junto.
+  - Uma versão anterior, se voltar, ignora a chave nova e segue funcionando.
 
 Alternativas descartadas:
 - **A**, usar o link só para preencher o nome: é a menor mudança, mas continua tocando por busca e não resolve a playlist errada.
@@ -31,7 +31,7 @@ Alternativas descartadas:
 ## Arquivos afetados
 - `core/Settings.kt`
 - `media/PlaylistChooser.kt`
-- novo `media/SpotifyLink.kt` (ler o link e buscar o nome)
+- novos `media/SpotifyLink.kt` (ler o link) e `media/SpotifyNames.kt` (buscar o nome)
 - `media/MediaHub.kt` (playFromUri e abrir no Spotify)
 - `voice/CommandExecutor.kt`
 - `voice/VoiceCommandActivity.kt`
@@ -54,5 +54,5 @@ Alternativas descartadas:
 
 ## Risco e volta atrás
 - Tocar pelo link pode não funcionar em alguma versão do Spotify. Nesse caso o app cai na busca por nome, que é o comportamento de hoje, e o Diagnóstico mostra o motivo.
-- Desfazer o PR é seguro: a chave antiga `playlists` continua sendo gravada com os nomes.
+- Desfazer o PR é seguro: a chave `playlists` continua só com nomes, e a versão anterior ignora `playlistsSpotify`.
 - O app passa a acessar `open.spotify.com` só quando você cola um link, enviando apenas o link sem os parâmetros de rastreio.

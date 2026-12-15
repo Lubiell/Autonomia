@@ -63,4 +63,4 @@ docs/                             análise técnica e roteiro de teste no capace
 
 ## Privacidade
 
-Favoritos e preferências ficam só no celular. O app não envia nada para servidor próprio. A única conexão que o próprio app faz é com o GitHub, para ver se há versão nova (sem enviar dados seus); dá para desligar em **Atualização**. O reconhecimento de voz é feito pelo serviço de voz do Android (normalmente o Google), como em qualquer assistente.
+Favoritos e preferências ficam só no celular. O app não envia nada para servidor próprio. O app só se conecta sozinho ao GitHub, para ver se há versão nova (sem enviar dados seus); dá para desligar em **Atualização**. Quando você cola o link de uma playlist do Spotify, o app consulta `open.spotify.com` uma vez para saber o nome dela; vai só o link da playlist, sem os códigos de rastreio do fim (`si`, `utm`, `sci`). O reconhecimento de voz é feito pelo serviço de voz do Android (normalmente o Google), como em qualquer assistente.

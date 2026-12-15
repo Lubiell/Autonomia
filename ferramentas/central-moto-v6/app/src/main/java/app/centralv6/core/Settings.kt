@@ -27,15 +27,22 @@ class Settings(context: Context) {
         val autoUpdate: Boolean = true,
         /** Playlists salvas: "tocar minha playlist" lê os nomes e pergunta qual. */
         val playlists: List<String> = emptyList(),
+        /** Nome da playlist -> ID da playlist no Spotify, para as adicionadas pelo link (toca a playlist exata). */
+        val spotifyIds: Map<String, String> = emptyMap(),
         val favorites: List<Contact> = emptyList(),
-    )
+    ) {
+        /** ID do Spotify da playlist salva com esse nome (ignorando maiúsculas e acentos), se veio de link. */
+        fun spotifyIdFor(name: String): String? =
+            spotifyIds.entries.firstOrNull { Text.normalize(it.key) == Text.normalize(name) }?.value
+    }
 
     private val _values = MutableStateFlow(load())
     val values: StateFlow<Values> = _values
     val current: Values get() = _values.value
 
     fun update(transform: (Values) -> Values) {
-        val v = transform(current)
+        // Link de playlist removida não fica guardado.
+        val v = transform(current).let { it.copy(spotifyIds = it.spotifyIds.filterKeys { k -> k in it.playlists }) }
         val favs = JSONArray()
         v.favorites.forEach { favs.put(JSONObject().put("name", it.name).put("number", it.number).put("alias", it.alias ?: "")) }
         prefs.edit()
@@ -49,6 +56,8 @@ class Settings(context: Context) {
             .putString("musicPackage", v.musicPackage)
             .putBoolean("autoUpdate", v.autoUpdate)
             .putString("playlists", JSONArray(PlaylistChooser.clean(v.playlists)).toString())
+            // Chave separada: a lista "playlists" continua só com nomes (versão anterior lê sem problema).
+            .putString("playlistsSpotify", JSONObject(v.spotifyIds).toString())
             .putString("favorites", favs.toString())
             .apply()
         _values.value = v
@@ -63,6 +72,11 @@ class Settings(context: Context) {
             PlaylistChooser.clean((0 until arr.length()).map { arr.getString(it) })
         }.getOrDefault(emptyList())
     }
+
+    private fun loadSpotifyIds(): Map<String, String> = runCatching {
+        val o = JSONObject(prefs.getString("playlistsSpotify", "{}") ?: "{}")
+        o.keys().asSequence().associateWith { o.getString(it) }
+    }.getOrDefault(emptyMap())
 
     private fun load(): Values {
         val favs = runCatching {
@@ -83,6 +97,7 @@ class Settings(context: Context) {
             musicPackage = prefs.getString("musicPackage", "") ?: "",
             autoUpdate = prefs.getBoolean("autoUpdate", true),
             playlists = loadPlaylists(),
+            spotifyIds = loadSpotifyIds(),
             favorites = favs,
         )
     }

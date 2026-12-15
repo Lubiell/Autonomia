@@ -8,6 +8,7 @@ import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.MediaStore
@@ -136,6 +137,39 @@ class MediaHub(private val context: Context) {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         return if (runCatching { activity.startActivity(i) }.isSuccess) SearchRoute.APP else SearchRoute.FAILED
+    }
+
+    /**
+     * Playlist salva pelo link: toca exatamente aquela playlist no Spotify.
+     * 1) Sessão do Spotify já aberta e que aceita tocar por endereço: pede direto (sem abrir tela).
+     * 2) Senão abre o Spotify na playlist com ":play" no fim (pede para começar a tocar; o resultado
+     *    depende da versão do Spotify). null = Spotify não instalado: quem chamou busca pelo nome.
+     */
+    fun playSpotifyPlaylist(activity: Context, id: String): SearchRoute? {
+        val spotify = runCatching {
+            if (Permissions.notificationAccess(context)) sessions.getActiveSessions(listenerComponent).firstOrNull { it.packageName == SpotifyLink.PACKAGE } else null
+        }.getOrNull()
+        val actions = spotify?.playbackState?.actions ?: 0L
+        if (spotify != null && (actions and PlaybackState.ACTION_PLAY_FROM_URI) != 0L &&
+            runCatching { spotify.transportControls.playFromUri(Uri.parse(SpotifyLink.uri(id)), Bundle()) }.isSuccess
+        ) {
+            EventLog.add("Playlist pelo link: pedido direto ao Spotify aberto")
+            return SearchRoute.SESSION
+        }
+        val i = Intent(Intent.ACTION_VIEW, Uri.parse(SpotifyLink.uri(id) + ":play")).apply {
+            setPackage(SpotifyLink.PACKAGE)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return if (runCatching { activity.startActivity(i) }.isSuccess) {
+            EventLog.add(
+                if (spotify == null) "Playlist pelo link: abri o Spotify na playlist"
+                else "Playlist pelo link: o Spotify aberto não aceita pedido direto; abri o Spotify na playlist",
+            )
+            SearchRoute.APP
+        } else {
+            EventLog.add("Playlist pelo link: Spotify não encontrado; buscando pelo nome")
+            null
+        }
     }
 
     /** Sem sessão visível: manda a tecla de mídia para o último player, como faria o capacete. */
