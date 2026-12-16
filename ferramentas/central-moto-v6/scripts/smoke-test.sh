@@ -29,11 +29,13 @@ app_sh() {
     out=$(adb shell "run-as $PKG sh -c '$cmd && echo OK-APP'" 2>&1)
   else
     if ! adb shell id 2>/dev/null | grep -q 'uid=0('; then
-      adb root >/dev/null 2>&1 || return 1
-      adb wait-for-device
-      # O adbd reinicia como root: espera até 20 s.
-      for _ in $(seq 1 20); do
+      # O adbd reinicia como root e o "adb root" pode sair com erro nesse meio-tempo (visto no
+      # API 36): o código de saída não vale; quem decide é o "uid=0" logo abaixo. Espera até 60 s.
+      adb root >/dev/null 2>&1 || true
+      for _ in $(seq 1 60); do
+        timeout 5 adb wait-for-device >/dev/null 2>&1 || true
         adb shell id 2>/dev/null | grep -q 'uid=0(' && break
+        adb root >/dev/null 2>&1 || true
         sleep 1
       done
       adb shell id 2>/dev/null | grep -q 'uid=0(' || { echo "adb root não funcionou neste aparelho"; return 1; }
