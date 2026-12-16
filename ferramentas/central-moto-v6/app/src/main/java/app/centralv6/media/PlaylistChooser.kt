@@ -37,6 +37,13 @@ object PlaylistChooser {
     private val cancelWords = setOf("cancelar", "cancela", "nenhuma", "nenhum", "esquece", "nada", "deixa pra la", "nao")
     private val filler = Regex("^(?:(?:quero|pode ser|toca|tocar|toque|coloca|colocar|a|o|playlist|numero|opcao) )+")
 
+    /**
+     * "Tocar playlist samba": se o nome pedido é (parte de) uma playlist salva, usa a salva
+     * (com o link do Spotify, se tiver). Senão devolve null e quem chamou busca pelo nome falado.
+     */
+    fun saved(query: String, names: List<String>): String? =
+        (pick(listOf(query), names) as? Choice.Picked)?.name
+
     /** Entende a resposta: o nome (ou parte dele), "a segunda", "número 2", ou "nenhuma". */
     fun pick(options: List<String>, names: List<String>): Choice {
         val normNames = names.map(Text::normalize)

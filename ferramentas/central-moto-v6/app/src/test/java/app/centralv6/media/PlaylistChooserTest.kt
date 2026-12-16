@@ -35,6 +35,15 @@ class PlaylistChooserTest {
         assertEquals(Choice.None, PlaylistChooser.pick(listOf("ra"), salvas))
     }
 
+    @Test fun nomePedidoUsaAPlaylistSalva() {
+        // "tocar playlist samba" toca a salva "Samba de Raiz" (com o link dela), não uma busca por "samba".
+        assertEquals("Samba de Raiz", PlaylistChooser.saved("samba", salvas))
+        assertEquals("Estrada", PlaylistChooser.saved("estrada", salvas))
+        assertEquals("Rock Nacional", PlaylistChooser.saved("rock nacional", salvas))
+        assertEquals(null, PlaylistChooser.saved("pagode", salvas))
+        assertEquals(null, PlaylistChooser.saved("rock", emptyList()))
+    }
+
     @Test fun usaAProximaHipoteseSeAPrimeiraNaoServe() {
         assertEquals(Choice.Picked("Estrada"), PlaylistChooser.pick(listOf("entrada", "estrada"), salvas))
     }

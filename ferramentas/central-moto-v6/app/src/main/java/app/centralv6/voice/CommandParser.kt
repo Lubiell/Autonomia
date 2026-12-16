@@ -15,6 +15,10 @@ object CommandParser {
     // "do Spotify", "no YouTube Music": é onde tocar, não o nome da playlist ou da música.
     private val appSuffix = Regex("(?:^| )(?:do|no|na|da|pelo|pela|o|a)? ?(?:spotify|youtube music|youtube|deezer|apple music|amazon music|tidal|soundcloud|resso)$")
     private fun withoutApp(q: String) = q.replace(appSuffix, "").trim()
+    // O reconhecimento escreve "playlist" de vários jeitos: "play list", "plei list"...
+    private val playlistSpelling = Regex("\\b(?:play|plei|pley|plai) ?list(s?)\\b")
+    // "toca uma playlist aí", "...pra mim", "...por favor": cortesia, não é nome de playlist nem de música.
+    private val trailingFiller = Regex("(?: (?:por favor|pra mim|para mim|pra gente|ai|agora|pra tocar|para tocar))+$")
 
     fun parse(raw: String): Command {
         var t = Text.normalize(raw)
@@ -23,6 +27,7 @@ object CommandParser {
             if (t.startsWith("$p ")) { t = t.removePrefix("$p ").trim(); break }
         }
         if (t.isEmpty()) return Command.Unknown(raw)
+        t = t.replace(playlistSpelling, "playlist$1").replace(trailingFiller, "").trim()
 
         // Modo estrada antes das chamadas: "ligar modo estrada" não é ligar para alguém,
         // e "desligar modo estrada" não é encerrar ligação.

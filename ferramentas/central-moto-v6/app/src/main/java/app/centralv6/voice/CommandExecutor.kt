@@ -11,6 +11,7 @@ import app.centralv6.core.EventLog
 import app.centralv6.core.Permissions
 import app.centralv6.core.Text
 import app.centralv6.media.MediaHub
+import app.centralv6.media.PlaylistChooser
 import android.Manifest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -25,8 +26,12 @@ sealed interface Outcome {
     data class ChoosePlaylist(val names: List<String>) : Outcome
 }
 
-/** Executa um [Command]. Recebe a tela aberta porque abrir discador/app de música exige primeiro plano. */
-class CommandExecutor(private val activity: Context) {
+/**
+ * Executa um [Command]. Recebe a tela aberta porque abrir discador/app de música exige primeiro plano.
+ * [beforeMusic] roda logo antes de mexer na música (fechar o microfone do capacete e soltar a pausa
+ * que o assistente pôs na música para ouvir), senão a música voltaria pelo canal de chamada.
+ */
+class CommandExecutor(private val activity: Context, private val beforeMusic: () -> Unit = {}) {
     private val app = activity.central
 
     suspend fun execute(cmd: Command): Outcome {
@@ -39,10 +44,10 @@ class CommandExecutor(private val activity: Context) {
         val media = app.media
         val calls = app.calls
         return when (cmd) {
-            Command.Play -> { media.play(); Outcome.Say(null) }
+            Command.Play -> { beforeMusic(); media.play(); Outcome.Say(null) }
             Command.Pause -> { media.pause(); Outcome.Say(null) }
-            Command.Next -> { media.next(); Outcome.Say(null) }
-            Command.Previous -> { media.previous(); Outcome.Say(null) }
+            Command.Next -> { beforeMusic(); media.next(); Outcome.Say(null) }
+            Command.Previous -> { beforeMusic(); media.previous(); Outcome.Say(null) }
             Command.VolumeUp -> { repeat(2) { media.volumeUp() }; Outcome.Say("Volume aumentado") }
             Command.VolumeDown -> { repeat(2) { media.volumeDown() }; Outcome.Say("Volume diminuído") }
             Command.NowPlaying -> {
@@ -104,12 +109,14 @@ class CommandExecutor(private val activity: Context) {
         val s = app.settings.current
         if (cmd.query == null) {
             return when (s.playlists.size) {
-                0 -> { app.media.play(); Outcome.Say("Nenhuma playlist salva no app. Retomando a música.") }
+                0 -> { beforeMusic(); app.media.play(); Outcome.Say("Nenhuma playlist salva no app. Retomando a música.") }
                 1 -> playFound(s.playlists.single(), playlist = true)
                 else -> Outcome.ChoosePlaylist(s.playlists)
             }
         }
-        return playFound(cmd.query, cmd.playlist)
+        val saved = if (cmd.playlist) PlaylistChooser.saved(cmd.query, s.playlists) else null
+        if (saved != null && saved != cmd.query) EventLog.add("Playlist pedida \"${cmd.query}\" = salva \"$saved\"")
+        return playFound(saved ?: cmd.query, cmd.playlist)
     }
 
     /**
@@ -117,6 +124,7 @@ class CommandExecutor(private val activity: Context) {
      * Spotify toca exatamente aquela; se o Spotify não estiver instalado, busca pelo nome.
      */
     suspend fun playFound(query: String, playlist: Boolean): Outcome {
+        beforeMusic()
         val s = app.settings.current
         val route = (if (playlist) s.spotifyIdFor(query) else null)?.let { app.media.playSpotifyPlaylist(activity, it) }
             ?: app.media.playFromSearch(activity, query, playlist, s.musicPackage)

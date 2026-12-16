@@ -97,6 +97,40 @@ class Speaker(context: Context, private val roadMode: () -> Boolean = { false })
 
     fun stop() { tts.stop(); inFlight.clear(); active.set(0); abandonFocus() }
 
+    // Pausa da música enquanto o assistente ouve: pedido de foco separado do da fala, para
+    // a fala (que pede e solta o foco a cada frase) não devolver a música no meio da escuta.
+    private val assistantFocusListener = AudioManager.OnAudioFocusChangeListener { }
+    private var assistantFocus: Any? = null
+
+    /**
+     * Pausa a música (o app de música pausa e retoma sozinho) enquanto o assistente fala e ouve:
+     * com a música tocando, o microfone do capacete ouve a música junto e o comando não é entendido.
+     */
+    fun holdMusic() {
+        if (assistantFocus != null) return
+        if (Build.VERSION.SDK_INT >= 26) {
+            val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(attrs).setOnAudioFocusChangeListener(assistantFocusListener).build()
+            if (audio.requestAudioFocus(req) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) assistantFocus = req
+        } else {
+            @Suppress("DEPRECATION")
+            if (audio.requestAudioFocus(assistantFocusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                assistantFocus = assistantFocusListener
+            }
+        }
+    }
+
+    /** Solta a pausa: a música que tocava antes volta (ou o comando já trocou o que toca). */
+    fun releaseMusic() {
+        when (val f = assistantFocus) {
+            null -> return
+            is AudioManager.OnAudioFocusChangeListener -> @Suppress("DEPRECATION") audio.abandonAudioFocus(f)
+            else -> if (Build.VERSION.SDK_INT >= 26) audio.abandonAudioFocusRequest(f as AudioFocusRequest)
+        }
+        assistantFocus = null
+    }
+
     /** Bipe curto antes de abrir o microfone (Modo estrada), no mesmo canal da fala. */
     suspend fun beepIfRoadMode(route: Route) {
         if (!SpeechStyle.of(roadMode()).beepBeforeListening) return
