@@ -12,6 +12,10 @@
 #   BACKUP_GH_TOKEN   token opcional para incluir repositórios privados
 #   BACKUP_FORCE=1    reenvia todos, mesmo sem mudança
 #   BACKUP_REPOS_TSV  lista "nome<TAB>branch<TAB>url" no lugar da API (testes)
+#   BACKUP_RELEASE_REPOS  repositórios (separados por espaço) cujos arquivos de versão publicada
+#                     (releases, ex.: o APK) também vão para <destino>/<repo>/versoes/<tag>/:
+#                     o .bundle não leva esses arquivos. Cada arquivo vai uma vez só.
+#   BACKUP_RELEASES_TSV  lista "repo<TAB>tag<TAB>arquivo<TAB>caminho local" no lugar da API (testes)
 set -euo pipefail
 
 owner="${BACKUP_OWNER:?defina BACKUP_OWNER}"
@@ -83,7 +87,43 @@ while IFS=$'\t' read -r name branch url; do
   rm -r -f -- "$repo_dir" "$work/$name.zip" "$work/$name.bundle" "$work/$name-versao.txt" "$work/$name-refs.txt"
 done <<< "$repos"
 
+# Arquivos das versões publicadas. Já enviado = existe o .sha256 ao lado no Drive.
+baixa() { case "$1" in /*) cp "$1" "$2" ;; *) gh api -H 'Accept: application/octet-stream' "$1" > "$2" ;; esac; }
+assets=""
+if [ -n "${BACKUP_RELEASES_TSV:-}" ]; then
+  assets="$BACKUP_RELEASES_TSV"
+else
+  for r in ${BACKUP_RELEASE_REPOS:-}; do
+    if ! lista="$(gh api --paginate "repos/$owner/$r/releases?per_page=100" \
+      --jq ".[] | select(.draft | not) | .tag_name as \$t | .assets[] | [\"$r\", \$t, .name, .url] | @tsv")"; then
+      echo "::warning::$r: não consegui listar as versões publicadas"
+      falhas=$((falhas + 1))
+      continue
+    fi
+    assets+="$lista"$'\n'
+  done
+fi
+versoes=0
+while IFS=$'\t' read -r name tag file url; do
+  [ -n "$name" ] || continue
+  alvo="$dest/$name/versoes/$tag"
+  rclone cat "$alvo/$file.sha256" >/dev/null 2>&1 && continue
+  if ! baixa "$url" "$work/asset"; then
+    echo "::warning::$name $tag: falha ao baixar $file"
+    falhas=$((falhas + 1))
+    continue
+  fi
+  (cd "$work" && sha256sum asset | sed "s/  asset\$/  $file/") > "$work/asset.sha256"
+  # O arquivo primeiro e o .sha256 por último: envio pela metade é refeito no próximo backup.
+  rclone copyto "$work/asset" "$alvo/$file"
+  rclone copyto "$work/asset.sha256" "$alvo/$file.sha256"
+  echo "$name $tag: $file enviado"
+  versoes=$((versoes + 1))
+  rm -f -- "$work/asset" "$work/asset.sha256"
+done <<< "$assets"
+
 resumo="Resumo: $feitos enviados, $iguais já atualizados, $falhas falhas"
+[ "$versoes" -gt 0 ] && resumo="$resumo; $versoes arquivos de versões publicadas enviados"
 [ "${sem_privados:-0}" = 1 ] && resumo="$resumo. ATENÇÃO: repositórios privados sem backup (falta o segredo BACKUP_GH_TOKEN)"
 echo "$resumo"
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then echo "$resumo" >> "$GITHUB_STEP_SUMMARY"; fi

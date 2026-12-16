@@ -40,6 +40,8 @@ jobs:
           BACKUP_OWNER: ${{ github.repository_owner }}
           BACKUP_GH_TOKEN: ${{ secrets.BACKUP_GH_TOKEN }}
           BACKUP_FORCE: ${{ inputs.force && '1' || '0' }}
+          # APK de cada versão publicada da Central V6 (o .bundle não leva os arquivos das releases).
+          BACKUP_RELEASE_REPOS: Autonomia
           RCLONE_CONFIG_GDRIVE_TYPE: drive
           RCLONE_CONFIG_GDRIVE_SCOPE: drive.file
           RCLONE_CONFIG_GDRIVE_TOKEN: ${{ secrets.GDRIVE_TOKEN }}

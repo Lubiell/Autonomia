@@ -69,5 +69,26 @@ else
   confere "repositório ilegível conta como falha" "1 falhas" "$saida"
 fi
 
+# Arquivos das versões publicadas (ex.: o APK): vão uma vez para <repo>/versoes/<tag>/, com o .sha256.
+printf 'apk de teste' > "$tmp/app.apk"
+export BACKUP_RELEASES_TSV="repo	v1	app.apk	$tmp/app.apk"
+saida="$(bash "$script")"
+confere "arquivo de versão publicada enviado" "repo v1: app.apk enviado" "$saida"
+confere "resumo conta o arquivo de versão" "1 arquivos de versões publicadas enviados" "$saida"
+v="$pasta/versoes/v1"
+cmp -s "$tmp/app.apk" "$v/app.apk" && echo "ok: arquivo de versão igual ao original" \
+  || { echo "FALHOU: arquivo de versão diferente ou ausente"; falhas=$((falhas + 1)); }
+(cd "$v" && sha256sum -c app.apk.sha256 >/dev/null) && echo "ok: .sha256 confere com o arquivo" \
+  || { echo "FALHOU: .sha256 não confere"; falhas=$((falhas + 1)); }
+saida="$(bash "$script")"
+[[ "$saida" != *"app.apk enviado"* ]] && echo "ok: arquivo de versão já enviado não vai de novo" \
+  || { echo "FALHOU: arquivo de versão reenviado"; falhas=$((falhas + 1)); }
+if saida="$(BACKUP_RELEASES_TSV="repo	v2	x.apk	$tmp/nao-existe.apk" bash "$script" 2>&1)"; then
+  echo "FALHOU: arquivo de versão que não baixa não falhou o backup"; falhas=$((falhas + 1))
+else
+  confere "arquivo de versão que não baixa conta como falha" "1 falhas" "$saida"
+fi
+unset BACKUP_RELEASES_TSV
+
 [ "$falhas" -eq 0 ] && echo "backup-drive: todos os testes passaram"
 exit "$falhas"
