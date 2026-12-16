@@ -15,6 +15,7 @@ Fluxo: entender → investigar → planejar → implementar → testar → revis
 - Script Python (ou outro código que roda): execute e teste antes de entregar ou commitar; falhou, corrija e rode de novo. Pydroid fica para janela e gráfico, que não rodam sem tela.
 - App ou site criado ou alterado: sempre que der, teste como o usuário usa antes de concluir, sem esperar pedido. Web: `qa-web` em celular, tablet e PC. App Android: monte o APK e rode no emulador do CI, quando o projeto tiver. Sem como testar, diga o que ficou sem teste e não declare pronto.
 - Enviar para um repositório: só com o teste passando, numa branch nova e com pull request; nunca direto no main. Com os testes locais e o CI do PR verdes, faça o merge do PR sozinho e confira que chegou ao main; CI vermelho ou sem CI, não faça merge.
+- Programa ou app criado (script, site, app, ferramenta que roda): tem repositório próprio no GitHub, na mesma conta do Autonomia, desde a primeira versão que roda; nunca fica só em artifact, pasta local ou chat. O backup no Drive é o workflow `backup-drive` do Autonomia, que pega repositório novo sozinho: depois do primeiro push, confira `Backups-GitHub/<repo>/` no Drive. Repositório privado só entra com o segredo `BACKUP_GH_TOKEN`; sem ele, avise e faça o backup manual (`.zip` + `.bundle`) pelo conector do Drive.
 - Nunca invente arquivos, comandos, APIs, dependências ou resultados.
 - Menor alteração adequada. Sem refatoração não pedida. Preserve o trabalho existente.
 - Nunca exponha secrets, tokens, senhas ou chaves.

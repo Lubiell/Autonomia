@@ -2,6 +2,9 @@
 
 O que mudou no Autonomia, por data. Para atualizar uma instalação, rode o instalador de novo (`install.sh` ou `install.ps1`). O motivo de cada adoção ou recusa está em `.claude/skills/discover-resources/decisoes.md`.
 
+## 2026-12-16
+- Regra nova no `CLAUDE.md`: todo programa ou app criado ganha repositório próprio no GitHub, na conta do Autonomia, e o backup no Drive é conferido depois do primeiro push; repositório privado sem `BACKUP_GH_TOKEN` recebe backup manual e aviso.
+
 ## 2026-12-11
 - Ferramenta `ferramentas/central-moto-v6/`: app Android (Kotlin, Jetpack Compose) que usa o celular como central do intercomunicador de capacete V6 Plus Riders. Versão 0.1: painel escuro, controle de música, chamadas pelo nome com confirmação, anúncio de quem liga, Modo viagem e assistente de voz em pt-BR acionado pelo botão do capacete (HFP `AT+BVRA` → `ACTION_VOICE_COMMAND`). Análise técnica em `docs/ANALISE.md`. Workflow `central-moto-v6.yml`: testes, lint, APK e teste de fumaça em emuladores Android 6, 12 e 16. App para Android 6.0 ou mais novo. Ainda não testado no capacete real.
 
