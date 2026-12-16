@@ -200,6 +200,29 @@ if [ "$SDK" -ge 28 ]; then
   services=$(adb shell dumpsys activity services "$PKG")
   grep -q "isForeground=true" <<<"$services" || fail "o Modo viagem parou com a tela bloqueada"
   alive || fail "o app fechou com a tela bloqueada"
+  # Comando de voz de verdade com a tela bloqueada: no emulador a frase vem de files/voice-test.txt
+  # (o emulador não tem microfone) e o resto do caminho é o mesmo do celular.
+  echo "== comando \"desligar/ligar modo estrada\" com a tela bloqueada"
+  for passo in "desligar modo estrada:false:desligado" "ligar modo estrada:true:ligado"; do
+    IFS=: read -r frase esperado palavra <<<"$passo"
+    app_sh "mkdir -p files && echo $frase > files/voice-test.txt" || fail "não consegui gravar a frase de teste"
+    # Conta as linhas antes (sem apagar o log: passos seguintes leem o que veio antes).
+    antes=$(adb logcat -d -s CentralV6 | grep -c "Modo estrada por voz: $palavra" || true)
+    adb shell am start -a android.intent.action.VOICE_COMMAND -n "$PKG/.voice.VoiceCommandActivity" >/dev/null
+    sleep 3
+    wait_assistant_closed || fail "o assistente não terminou o comando \"$frase\" com a tela bloqueada"
+    # As preferências gravam em segundo plano: confere por até 10 s.
+    gravou=""
+    for _ in $(seq 1 10); do
+      if app_sh "grep -q roadMode.*$esperado shared_prefs/central_v6.xml" >/dev/null; then gravou=1; break; fi
+      sleep 1
+    done
+    [ -n "$gravou" ] || fail "\"$frase\" com a tela bloqueada não deixou o Modo estrada = $esperado"
+    depois=$(adb logcat -d -s CentralV6 | grep -c "Modo estrada por voz: $palavra" || true)
+    [ "${depois:-0}" -gt "${antes:-0}" ] || fail "o comando \"$frase\" não aparece no log do app"
+    echo "ok: \"$frase\" → Modo estrada = $esperado"
+  done
+  app_sh "rm -f files/voice-test.txt" || true
   # Desbloqueia digitando o PIN (como a pessoa faria) e só então tira a senha: o resto do teste
   # (inclusive a confirmação da atualização) precisa da tela desbloqueada.
   unlock_pin

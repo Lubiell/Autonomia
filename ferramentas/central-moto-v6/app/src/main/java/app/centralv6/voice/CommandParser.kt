@@ -24,6 +24,15 @@ object CommandParser {
         }
         if (t.isEmpty()) return Command.Unknown(raw)
 
+        // Modo estrada antes das chamadas: "ligar modo estrada" não é ligar para alguém,
+        // e "desligar modo estrada" não é encerrar ligação.
+        when {
+            t.matches(Regex("^(?:ligar|liga|ligue|ativar|ativa|ative|acionar|aciona)(?: o)? modo (?:de )?estrada$")) ||
+                t.matches(Regex("^modo (?:de )?estrada (?:ligado|ativado)$")) -> return Command.RoadMode(on = true)
+            t.matches(Regex("^(?:desligar|desliga|desligue|desativar|desativa|desative|tirar|tira)(?: o)? modo (?:de )?estrada$")) ||
+                t.matches(Regex("^modo (?:de )?estrada (?:desligado|desativado)$")) -> return Command.RoadMode(on = false)
+        }
+
         // Chamadas primeiro: "cancelar ligação" não pode cair em "cancelar".
         when {
             t.matches(Regex("^(?:cancelar|cancela|encerrar|encerra|desligar|desliga|terminar|termina)(?: a)? (?:ligacao|chamada)$")) ||
