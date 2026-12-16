@@ -231,6 +231,8 @@ Roda a cada 15 minutos (o GitHub pode atrasar agendamentos em horário de pico),
 
 No PC o processo é o mesmo, instalando o rclone com `winget install Rclone.Rclone`.
 
+**Versões publicadas:** os arquivos das releases do Autonomia (o APK de cada versão da Central V6) vão para `Backups-GitHub/Autonomia/versoes/<versão>/`, com um `.sha256` ao lado; cada um vai uma vez só.
+
 **Repositórios privados:** sem mais nada, entram só os públicos (o job avisa). Para incluir os privados, crie um token de acesso (GitHub > Settings > Developer settings > Fine-grained tokens, acesso a todos os repositórios, permissão **Contents: Read-only**) e salve no Autonomia como segredo `BACKUP_GH_TOKEN`.
 
 Os tokens dão acesso só ao necessário; não cole em chat nem em arquivo do repositório. Para revogar o do Drive: myaccount.google.com/permissions.
