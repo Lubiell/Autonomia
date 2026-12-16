@@ -35,6 +35,23 @@ class PlaylistChooserTest {
         assertEquals(Choice.None, PlaylistChooser.pick(listOf("ra"), salvas))
     }
 
+    @Test fun nomePedidoUsaAPlaylistSalva() {
+        // "tocar playlist samba" toca a salva "Samba de Raiz" (com o link dela), não uma busca por "samba".
+        assertEquals("Samba de Raiz", PlaylistChooser.saved("samba", salvas))
+        assertEquals("Estrada", PlaylistChooser.saved("estrada", salvas))
+        assertEquals("Rock Nacional", PlaylistChooser.saved("rock nacional", salvas))
+        assertEquals(null, PlaylistChooser.saved("pagode", salvas))
+        assertEquals(null, PlaylistChooser.saved("rock", emptyList()))
+        // Revisão: nome livre não pode virar posição nem casar com um nome salvo menor que ele.
+        assertEquals(null, PlaylistChooser.saved("uma noite de samba", salvas))
+        assertEquals(null, PlaylistChooser.saved("tres amigos", salvas))
+        assertEquals(null, PlaylistChooser.saved("segunda", salvas))
+        assertEquals(null, PlaylistChooser.saved("rock internacional", listOf("Rock", "Estrada")))
+        assertEquals("Rock", PlaylistChooser.saved("rock", listOf("Rock", "Estrada")))
+        // "a" casaria com quase tudo: curto demais.
+        assertEquals(null, PlaylistChooser.saved("ra", salvas))
+    }
+
     @Test fun usaAProximaHipoteseSeAPrimeiraNaoServe() {
         assertEquals(Choice.Picked("Estrada"), PlaylistChooser.pick(listOf("entrada", "estrada"), salvas))
     }

@@ -88,6 +88,27 @@ class CommandParserTest {
         }
     }
 
+    @Test fun playlistEscritaDeOutroJeitoTambemPerguntaQual() {
+        // O reconhecimento às vezes separa a palavra ou põe cortesia no fim: antes isso virava
+        // busca de música ("play list", "ai") e o Spotify abria sem perguntar qual playlist.
+        for (t in listOf("tocar play list", "toca a Play List", "tocar uma playlist aí", "toca a playlist pra mim",
+            "bota uma playlist por favor", "tocar minhas play lists", "coloca uma plei list aí pra mim")) {
+            assertEquals(t, Command.PlaySearch(null, playlist = true), p(t))
+        }
+        assertEquals(Command.PlaySearch("rock nacional", playlist = true), p("tocar play list rock nacional"))
+        assertEquals(Command.PlaySearch("samba", playlist = true), p("toca a playlist samba aí"))
+        assertEquals(Command.PlaySearch("legiao urbana", playlist = false), p("toca Legião Urbana por favor"))
+    }
+
+    @Test fun cortesiaNoFimNaoAtrapalhaOutrosComandos() {
+        assertEquals(Command.Next, p("próxima música aí"))
+        assertEquals(Command.Play, p("toca aí"))
+        assertEquals(Command.RoadMode(on = true), p("ligar modo estrada por favor"))
+        assertEquals(Command.Call("joao"), p("ligar para João agora"))
+        // "play" sozinho continua sendo play.
+        assertEquals(Command.Play, p("play"))
+    }
+
     @Test fun trocarAMusicaEProxima() {
         assertEquals(Command.Next, p("trocar a música"))
         assertEquals(Command.Next, p("muda de música"))

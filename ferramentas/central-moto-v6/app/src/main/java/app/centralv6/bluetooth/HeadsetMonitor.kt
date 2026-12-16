@@ -15,6 +15,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import app.centralv6.core.EventLog
 import app.centralv6.core.Permissions
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -133,8 +134,15 @@ class HeadsetMonitor(private val context: Context) {
         withTimeoutOrNull(2_000) { headsetReady.first { it } }
         val proxy = headsetProxy ?: return false
         val dev = proxy.connectedDevices.firstOrNull() ?: return false
-        val ok = runCatching { proxy.startVoiceRecognition(dev) }.getOrDefault(false)
-        if (!ok) EventLog.add("Android recusou abrir o microfone do capacete (startVoiceRecognition)")
+        var ok = runCatching { proxy.startVoiceRecognition(dev) }.getOrDefault(false)
+        if (!ok) {
+            // Reconhecimento de voz anterior preso (ex.: o pedido anterior não fechou o microfone):
+            // fecha e tenta uma vez de novo.
+            runCatching { proxy.stopVoiceRecognition(dev) }
+            delay(400)
+            ok = runCatching { proxy.startVoiceRecognition(dev) }.getOrDefault(false)
+            EventLog.add(if (ok) "Microfone do capacete estava preso; fechei e abri de novo" else "Android recusou abrir o microfone do capacete (startVoiceRecognition)")
+        }
         val opened = withTimeoutOrNull(4_000) { state.first { it.micOpen } } != null
         if (!opened) refresh()
         return opened || state.value.micOpen

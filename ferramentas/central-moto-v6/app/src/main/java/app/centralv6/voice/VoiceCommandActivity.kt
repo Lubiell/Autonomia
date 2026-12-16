@@ -42,6 +42,7 @@ import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
@@ -59,6 +60,10 @@ class VoiceCommandActivity : ComponentActivity() {
     /** Enquanto pergunta qual playlist: os nomes e o toque num deles. */
     private val tapPlaylist = mutableStateOf<Pair<List<String>, CompletableDeferred<String>>?>(null)
     private var session: Job? = null
+    /** Por onde sai a fala: canal de chamada (SCO) enquanto o microfone do capacete está aberto. */
+    private var route = Speaker.Route.MEDIA
+    /** Só no emulador: frases de teste, uma por vez de escuta (comando, depois a resposta da pergunta). */
+    private var testPhrases: ArrayDeque<String>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -126,27 +131,46 @@ class VoiceCommandActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (session?.isActive != true) start(intent)
+        // Botão apertado de novo com o pedido anterior ainda terminando (ex.: o Spotify abriu por cima
+        // e esta tela ficou atrás, ainda falando): antes o aperto era ignorado e o assistente parecia
+        // não responder mais. Agora interrompe o anterior e atende o novo.
+        if (session?.isActive == true) {
+            EventLog.add("Botão apertado de novo: interrompi o pedido anterior")
+            replaced = true
+            central.speaker.stop()
+        }
+        start(intent)
     }
+
+    /** O pedido em andamento foi trocado por um novo: o fim dele não fecha a tela. */
+    private var replaced = false
 
     private fun start(intent: Intent?) {
         val origin = if (intent?.action == Intent.ACTION_VOICE_COMMAND) "botão do intercomunicador / comando de voz do sistema" else "tela do app"
         val locked = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
         EventLog.add("Assistente acionado ($origin${if (locked) ", tela bloqueada" else ""})")
-        session = lifecycleScope.launch { run() }
+        val old = session
+        session = lifecycleScope.launch {
+            // Espera o anterior fechar o microfone e soltar a música antes de abrir de novo.
+            old?.cancelAndJoin()
+            replaced = false
+            run()
+        }
     }
 
     private suspend fun run() {
         val app = central
         val listener = SpeechListener(this)
-        var route = Speaker.Route.MEDIA
+        route = Speaker.Route.MEDIA
         try {
-            // Só no emulador (teste automático): a frase vem de um arquivo em vez do microfone,
+            // Pausa a música já: com ela tocando, o microfone ouve a música junto e o pedido não é entendido.
+            app.speaker.holdMusic()
+            // Só no emulador (teste automático): as frases vêm de um arquivo em vez do microfone,
             // para testar comandos de verdade com a tela bloqueada. Celular de verdade ignora.
-            val testPhrases = if (Device.isEmulator) {
+            testPhrases = if (Device.isEmulator) {
                 File(filesDir, "voice-test.txt").takeIf { it.exists() }?.let { f ->
                     f.readLines().map(String::trim).filter(String::isNotEmpty).also { f.delete() }
-                }?.takeIf { it.isNotEmpty() }
+                }?.takeIf { it.isNotEmpty() }?.let(::ArrayDeque)
             } else null
             if (testPhrases == null && !Permissions.granted(this, Manifest.permission.RECORD_AUDIO)) {
                 status.value = "Sem permissão de microfone"
@@ -165,7 +189,13 @@ class VoiceCommandActivity : ComponentActivity() {
                 if (app.headset.openMic()) route = Speaker.Route.CALL
                 else EventLog.add("Microfone do capacete não abriu; usando o do celular")
             }
-            val executor = CommandExecutor(this)
+            // Antes de mexer na música: fecha o microfone do capacete (senão a música sairia pelo canal
+            // de chamada), solta a pausa e passa a falar pelo canal de música.
+            val executor = CommandExecutor(this) {
+                app.headset.closeMic()
+                route = Speaker.Route.MEDIA
+                app.speaker.releaseMusic()
+            }
             // Sem o microfone do capacete, avisa: falar para o celular no bolso não funciona.
             app.speaker.speakAndWait(
                 if (route == Speaker.Route.CALL) "Pode falar" else "Microfone do capacete indisponível. Fale perto do celular.",
@@ -173,7 +203,7 @@ class VoiceCommandActivity : ComponentActivity() {
             )
             app.speaker.beepIfRoadMode(route)
             status.value = "Ouvindo…"
-            val options = testPhrases?.also { EventLog.add("Teste do emulador: frase de arquivo") } ?: listener.listen()
+            val options = hear(listener)
             if (options.isEmpty()) {
                 // 12 = idioma não suportado, 13 = idioma indisponível (pacote não baixado e sem internet).
                 if (listener.lastError == 12 || listener.lastError == 13) {
@@ -208,7 +238,7 @@ class VoiceCommandActivity : ComponentActivity() {
                             if (!tap.isCompleted) app.speaker.beepIfRoadMode(route)
                             // O que vier primeiro: a voz ou o toque na tela.
                             coroutineScope {
-                                val spoken = async { if (tap.isCompleted) emptyList() else listener.listen(6_000) }
+                                val spoken = async { if (tap.isCompleted) emptyList() else hear(listener, 6_000) }
                                 select {
                                     tap.onAwait { yes ->
                                         spoken.cancel()
@@ -236,16 +266,26 @@ class VoiceCommandActivity : ComponentActivity() {
                         if (!executor.placeCall(c)) app.speaker.speak("Não consegui ligar. Confira a permissão de chamadas.")
                     }
                 }
-                is Outcome.ChoosePlaylist -> choosePlaylist(outcome.names, executor, listener, route)
+                is Outcome.ChoosePlaylist -> choosePlaylist(outcome.names, executor, listener)
             }
         } finally {
             app.headset.closeMic()
-            finish()
+            app.speaker.releaseMusic()
+            if (!replaced) finish()
         }
     }
 
+    /** Ouve o microfone; no emulador, a próxima frase de teste do arquivo. */
+    private suspend fun hear(listener: SpeechListener, timeoutMs: Long = 10_000): List<String> {
+        testPhrases?.removeFirstOrNull()?.let {
+            EventLog.add("Teste do emulador: frase de arquivo")
+            return listOf(it)
+        }
+        return listener.listen(timeoutMs)
+    }
+
     /** Lê as playlists salvas, pergunta qual e toca a escolhida (pela voz ou pelo toque). */
-    private suspend fun choosePlaylist(names: List<String>, executor: CommandExecutor, listener: SpeechListener, route: Speaker.Route) {
+    private suspend fun choosePlaylist(names: List<String>, executor: CommandExecutor, listener: SpeechListener) {
         val app = central
         status.value = "Qual playlist?"
         val tap = CompletableDeferred<String>()
@@ -255,7 +295,7 @@ class VoiceCommandActivity : ComponentActivity() {
             if (!tap.isCompleted) app.speaker.beepIfRoadMode(route)
             // O que vier primeiro: a voz ou o toque na tela.
             coroutineScope {
-                val spoken = async { if (tap.isCompleted) emptyList() else listener.listen(8_000) }
+                val spoken = async { if (tap.isCompleted) emptyList() else hear(listener, 8_000) }
                 select {
                     tap.onAwait { name ->
                         spoken.cancel()
@@ -275,8 +315,7 @@ class VoiceCommandActivity : ComponentActivity() {
             is PlaylistChooser.Choice.Picked -> {
                 status.value = "Tocando ${choice.name}"
                 app.speaker.speakAndWait("Tocando ${choice.name}.", route)
-                // Fecha o microfone antes: com ele aberto a música sairia pelo canal de chamada.
-                app.headset.closeMic()
+                // playFound fecha o microfone e solta a pausa antes de tocar (beforeMusic).
                 val text = (executor.playFound(choice.name, playlist = true) as? Outcome.Say)?.text
                 text?.let { status.value = it; app.speaker.speakAndWait(it, route) }
             }
@@ -311,6 +350,7 @@ class VoiceCommandActivity : ComponentActivity() {
         session?.cancel()
         central.speaker.stop()
         central.headset.closeMic()
+        central.speaker.releaseMusic()
         EventLog.add("Assistente cancelado na tela")
         finish()
     }

@@ -222,6 +222,31 @@ if [ "$SDK" -ge 28 ]; then
     [ "${depois:-0}" -gt "${antes:-0}" ] || fail "o comando \"$frase\" não aparece no log do app"
     echo "ok: \"$frase\" → Modo estrada = $esperado"
   done
+  # Playlist com a tela bloqueada: "play list" separado e "aí" no fim têm que perguntar qual tocar
+  # (antes virava busca e abria o app de música direto). A resposta vem da 2ª linha do arquivo.
+  echo "== \"tocar play list aí\" com a tela bloqueada: pergunta qual playlist e entende a resposta"
+  conta() { adb logcat -d -s CentralV6 | grep -c "$1" || true; }
+  a1=$(conta "Comando: PlaySearch(query=null, playlist=true)"); a2=$(conta "Resposta ouvida: estrada")
+  app_sh "mkdir -p files && echo tocar play list ai > files/voice-test.txt && echo estrada >> files/voice-test.txt" \
+    || fail "não consegui gravar as frases de teste"
+  adb shell am start -a android.intent.action.VOICE_COMMAND -n "$PKG/.voice.VoiceCommandActivity" >/dev/null
+  sleep 3
+  wait_assistant_closed || fail "o assistente não terminou a escolha de playlist com a tela bloqueada"
+  [ "$(conta "Comando: PlaySearch(query=null, playlist=true)")" -gt "${a1:-0}" ] || fail "\"tocar play list aí\" não virou pedido de playlist sem nome"
+  [ "$(conta "Resposta ouvida: estrada")" -gt "${a2:-0}" ] || fail "o assistente não perguntou qual playlist (ou não ouviu a resposta)"
+  echo "ok: perguntou qual playlist e ouviu \"estrada\""
+  echo "== \"toca a playlist samba pra mim\": usa a playlist salva \"Samba de Raiz\" (com link)"
+  a3=$(conta "salva \"Samba de Raiz\"")
+  app_sh "mkdir -p files && echo toca a playlist samba pra mim > files/voice-test.txt" || fail "não consegui gravar a frase de teste"
+  adb shell am start -a android.intent.action.VOICE_COMMAND -n "$PKG/.voice.VoiceCommandActivity" >/dev/null
+  sleep 3
+  wait_assistant_closed || fail "o assistente não terminou \"toca a playlist samba\" com a tela bloqueada"
+  [ "$(conta "salva \"Samba de Raiz\"")" -gt "${a3:-0}" ] || fail "\"playlist samba\" não achou a playlist salva Samba de Raiz"
+  adb logcat -d -s CentralV6 | grep -E "Playlist pelo link|Busca de música|Não consegui abrir" | tail -2 || true
+  echo "ok: \"samba\" → playlist salva \"Samba de Raiz\""
+  services=$(adb shell dumpsys activity services "$PKG")
+  grep -q "isForeground=true" <<<"$services" || fail "o Modo viagem parou depois do pedido de playlist"
+  alive || fail "o app fechou depois do pedido de playlist"
   app_sh "rm -f files/voice-test.txt" || true
   # Desbloqueia digitando o PIN (como a pessoa faria) e só então tira a senha: o resto do teste
   # (inclusive a confirmação da atualização) precisa da tela desbloqueada.
