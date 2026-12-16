@@ -83,6 +83,12 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".buttons.ButtonTestActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:theme="@style/Theme.CentralV6" />
+
         <service
             android:name=".service.RideService"
             android:exported="false"

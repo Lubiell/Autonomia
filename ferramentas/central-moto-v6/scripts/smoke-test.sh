@@ -257,6 +257,47 @@ else
   echo "== tela bloqueada: pulado (o adb do Android $SDK não põe senha)"
 fi
 
+# Teste dos botões do capacete: no emulador as teclas vêm do adb (input keyevent), o mesmo caminho
+# que o Android usa para as teclas que o capacete manda pelo Bluetooth.
+echo "== teste dos botões do capacete"
+nlog() { adb logcat -d -s CentralV6 | grep -cF "$1" || true; }
+espera_log() { # espera até 40 s o log $1 passar de $2 linhas
+  for _ in $(seq 1 40); do [ "$(nlog "$1")" -gt "$2" ] && return 0; sleep 1; done; return 1
+}
+adb shell input keyevent KEYCODE_HOME
+sleep 1
+adb shell am start -n "$PKG/.buttons.ButtonTestActivity" >/dev/null
+sleep 3
+grep -q "ResumedActivity.*ButtonTestActivity" <<<"$(adb shell dumpsys activity activities)" || fail "a tela de teste dos botões não abriu"
+# Volume no meio, para o Volume + ter para onde subir (comando muda de nome entre versões).
+adb shell cmd media_session volume --stream 3 --set 4 >/dev/null 2>&1 || adb shell media volume --stream 3 --set 4 >/dev/null 2>&1 || true
+b1=$(nlog "Teste dos botões: passo 1/18"); b2=$(nlog "Teste dos botões: passo 2/18")
+b3=$(nlog "Teste dos botões: passo 3/18"); b4=$(nlog "Teste dos botões: passo 4/18"); b5=$(nlog "Teste dos botões: passo 5/18")
+bs=$(nlog "Teste dos botões: resultado salvo")
+tap_first 'text="Começar"'
+espera_log "Teste dos botões: passo 1/18" "$b1" || fail "o teste dos botões não começou"
+adb shell input keyevent KEYCODE_MEDIA_PLAY_PAUSE
+espera_log "Teste dos botões: passo 2/18" "$b2" || fail "o passo 1 (telefone, toque curto) não terminou"
+adb shell input keyevent KEYCODE_MEDIA_NEXT
+espera_log "Teste dos botões: passo 3/18" "$b3" || fail "o passo 2 (telefone, toque duplo) não terminou"
+adb shell am start -a android.intent.action.VOICE_COMMAND -n "$PKG/.voice.VoiceCommandActivity" >/dev/null
+espera_log "Teste dos botões: passo 4/18" "$b4" || fail "o passo 3 (telefone, segurar) não terminou"
+adb shell input keyevent KEYCODE_VOLUME_UP
+espera_log "Teste dos botões: passo 5/18" "$b5" || fail "o passo 4 (volume +, toque curto) não terminou"
+shot 08-teste-botoes
+tap_first 'text="Parar"'
+espera_log "Teste dos botões: resultado salvo" "$bs" || fail "o teste dos botões não salvou o resultado"
+logs=$(adb logcat -d -s CentralV6)
+for esperado in "Telefone, toque curto → Tocar/pausar" "Telefone, toque duplo → Próxima música" \
+  "Telefone, segurar 2 s → Assistente de voz" "Volume +, toque curto → Volume +"; do
+  grep -qF "$esperado" <<<"$logs" || { grep -F "Teste dos botões" <<<"$logs" | tail -12; fail "teste dos botões: faltou \"$esperado\""; }
+  echo "ok: $esperado"
+done
+app_sh "grep -q ASSISTANT shared_prefs/button_map.xml" >/dev/null || fail "a tabela dos botões não ficou guardada no app"
+shot 09-teste-botoes-resultado
+alive || fail "o app fechou no teste dos botões"
+adb shell input keyevent KEYCODE_BACK
+
 # versionCode instalado (dumpsys gravado no aparelho e puxado: no Android 6 a saída longa chega cortada).
 installed_code() {
   # Vazio se não der para ler (o chamador trata); nunca derruba o script pelo set -e.

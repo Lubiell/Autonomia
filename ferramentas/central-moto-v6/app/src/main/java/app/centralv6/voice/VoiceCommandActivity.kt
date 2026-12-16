@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
+import app.centralv6.buttons.ButtonTestBus
 import app.centralv6.central
 import app.centralv6.core.Device
 import app.centralv6.core.EventLog
@@ -146,6 +147,13 @@ class VoiceCommandActivity : ComponentActivity() {
     private var replaced = false
 
     private fun start(intent: Intent?) {
+        // Teste dos botões aberto: o botão do assistente só é registrado lá, sem abrir o assistente.
+        ButtonTestBus.onAssistant?.let { mark ->
+            EventLog.add("Teste dos botões: chegou o botão do assistente")
+            mark()
+            finish()
+            return
+        }
         val origin = if (intent?.action == Intent.ACTION_VOICE_COMMAND) "botão do intercomunicador / comando de voz do sistema" else "tela do app"
         val locked = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
         EventLog.add("Assistente acionado ($origin${if (locked) ", tela bloqueada" else ""})")
