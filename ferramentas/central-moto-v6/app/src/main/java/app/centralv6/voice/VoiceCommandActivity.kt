@@ -42,6 +42,7 @@ import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
@@ -130,14 +131,31 @@ class VoiceCommandActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (session?.isActive != true) start(intent)
+        // Botão apertado de novo com o pedido anterior ainda terminando (ex.: o Spotify abriu por cima
+        // e esta tela ficou atrás, ainda falando): antes o aperto era ignorado e o assistente parecia
+        // não responder mais. Agora interrompe o anterior e atende o novo.
+        if (session?.isActive == true) {
+            EventLog.add("Botão apertado de novo: interrompi o pedido anterior")
+            replaced = true
+            central.speaker.stop()
+        }
+        start(intent)
     }
+
+    /** O pedido em andamento foi trocado por um novo: o fim dele não fecha a tela. */
+    private var replaced = false
 
     private fun start(intent: Intent?) {
         val origin = if (intent?.action == Intent.ACTION_VOICE_COMMAND) "botão do intercomunicador / comando de voz do sistema" else "tela do app"
         val locked = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
         EventLog.add("Assistente acionado ($origin${if (locked) ", tela bloqueada" else ""})")
-        session = lifecycleScope.launch { run() }
+        val old = session
+        session = lifecycleScope.launch {
+            // Espera o anterior fechar o microfone e soltar a música antes de abrir de novo.
+            old?.cancelAndJoin()
+            replaced = false
+            run()
+        }
     }
 
     private suspend fun run() {
@@ -253,7 +271,7 @@ class VoiceCommandActivity : ComponentActivity() {
         } finally {
             app.headset.closeMic()
             app.speaker.releaseMusic()
-            finish()
+            if (!replaced) finish()
         }
     }
 
