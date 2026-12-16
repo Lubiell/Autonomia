@@ -203,19 +203,25 @@ if [ "$SDK" -ge 28 ]; then
   # Comando de voz de verdade com a tela bloqueada: no emulador a frase vem de files/voice-test.txt
   # (o emulador não tem microfone) e o resto do caminho é o mesmo do celular.
   echo "== comando \"desligar/ligar modo estrada\" com a tela bloqueada"
-  for passo in "desligar modo estrada:false" "ligar modo estrada:true"; do
-    frase=${passo%%:*}; esperado=${passo##*:}
+  for passo in "desligar modo estrada:false:desligado" "ligar modo estrada:true:ligado"; do
+    IFS=: read -r frase esperado palavra <<<"$passo"
     app_sh "mkdir -p files && echo $frase > files/voice-test.txt" || fail "não consegui gravar a frase de teste"
+    adb logcat -c  # o log da volta anterior não vale como prova desta
     adb shell am start -a android.intent.action.VOICE_COMMAND -n "$PKG/.voice.VoiceCommandActivity" >/dev/null
     sleep 3
     wait_assistant_closed || fail "o assistente não terminou o comando \"$frase\" com a tela bloqueada"
-    sleep 2
-    app_sh "grep -q roadMode.*$esperado shared_prefs/central_v6.xml" ||
-      fail "\"$frase\" com a tela bloqueada não deixou o Modo estrada = $esperado"
+    # As preferências gravam em segundo plano: confere por até 10 s.
+    gravou=""
+    for _ in $(seq 1 10); do
+      if app_sh "grep -q roadMode.*$esperado shared_prefs/central_v6.xml" >/dev/null; then gravou=1; break; fi
+      sleep 1
+    done
+    [ -n "$gravou" ] || fail "\"$frase\" com a tela bloqueada não deixou o Modo estrada = $esperado"
     logs=$(adb logcat -d -s CentralV6)
-    grep -q "Modo estrada por voz" <<<"$logs" || fail "o comando \"$frase\" não aparece no log do app"
+    grep -q "Modo estrada por voz: $palavra" <<<"$logs" || fail "o comando \"$frase\" não aparece no log do app"
     echo "ok: \"$frase\" → Modo estrada = $esperado"
   done
+  app_sh "rm -f files/voice-test.txt" || true
   # Desbloqueia digitando o PIN (como a pessoa faria) e só então tira a senha: o resto do teste
   # (inclusive a confirmação da atualização) precisa da tela desbloqueada.
   unlock_pin
