@@ -285,7 +285,7 @@ fun Dashboard(
                 // Playlists salvas: "tocar minha playlist" lê os nomes e pergunta qual tocar.
                 Text("Minhas playlists (\"tocar minha playlist\")", color = Palette.text, fontSize = 15.sp)
                 Text(
-                    "O assistente fala os nomes e pergunta qual tocar. Com uma só, toca direto. Cole o link da playlist do Spotify (Compartilhar > Copiar link) para tocar exatamente ela, ou escreva o nome como está no app de música.",
+                    "O assistente fala os nomes e pergunta qual tocar. Com uma só, toca direto. Cole o link da playlist do Spotify (Compartilhar > Copiar link) para tocar exatamente ela (playlist privada: escreva o nome antes do link), ou escreva o nome como está no app de música.",
                     color = Palette.muted, fontSize = 13.sp,
                 )
                 settings.playlists.forEachIndexed { i, name ->
@@ -318,28 +318,41 @@ fun Dashboard(
                             SpotifyLink.Parsed.NotPlaylist ->
                                 message = "Esse link não é de playlist do Spotify."
                             is SpotifyLink.Parsed.Playlist -> {
-                                busy = true
-                                message = "Buscando o nome da playlist…"
-                                scope.launch {
-                                    val name = SpotifyNames.title(link.id)?.trim()?.takeIf { it.isNotEmpty() }
-                                    busy = false
-                                    if (name == null) {
-                                        message = "Não consegui ler o nome da playlist. Confira a internet e tente de novo."
-                                    } else {
-                                        var existing: String? = null
-                                        app.settings.update { v ->
-                                            // Nome repetido (mesmo com outra caixa ou acento): fica o nome que já estava
-                                            // e o link passa a ser o novo.
-                                            existing = v.playlists.firstOrNull { Text.normalize(it) == Text.normalize(name) }
-                                            val saved = existing ?: name
-                                            v.copy(
-                                                playlists = PlaylistChooser.clean(v.playlists + saved),
-                                                spotifyIds = v.spotifyIds.filterKeys { Text.normalize(it) != Text.normalize(saved) } + (saved to link.id),
-                                            )
+                                val save: (String) -> Unit = { name ->
+                                    var existing: String? = null
+                                    app.settings.update { v ->
+                                        // Nome repetido (mesmo com outra caixa ou acento): fica o nome que já estava
+                                        // e o link passa a ser o novo.
+                                        existing = v.playlists.firstOrNull { Text.normalize(it) == Text.normalize(name) }
+                                        val saved = existing ?: name
+                                        v.copy(
+                                            playlists = PlaylistChooser.clean(v.playlists + saved),
+                                            spotifyIds = v.spotifyIds.filterKeys { Text.normalize(it) != Text.normalize(saved) } + (saved to link.id),
+                                        )
+                                    }
+                                    EventLog.add("Playlist adicionada pelo link")
+                                    newPlaylist = ""
+                                    message = existing?.let { "$it já estava na lista; agora toca pelo link" } ?: "Adicionada: $name"
+                                }
+                                // Nome escrito junto do link vale sem consultar o Spotify (serve para playlist privada).
+                                val typed = SpotifyLink.nameBeside(text)
+                                if (typed != null) {
+                                    save(typed)
+                                } else {
+                                    busy = true
+                                    message = "Buscando o nome da playlist…"
+                                    scope.launch {
+                                        val found = SpotifyNames.lookup(link.id)
+                                        busy = false
+                                        when (found) {
+                                            is SpotifyNames.Lookup.Found -> save(found.name)
+                                            SpotifyNames.Lookup.NotPublic -> message =
+                                                "Essa playlist é privada no Spotify, então o nome não aparece. Escreva o nome antes do link " +
+                                                    "(ex.: Estrada https://open.spotify.com/…) ou deixe a playlist pública no Spotify."
+                                            SpotifyNames.Lookup.Failed -> message =
+                                                "Não consegui ler o nome da playlist. Confira a internet e tente de novo, " +
+                                                    "ou escreva o nome antes do link."
                                         }
-                                        EventLog.add("Playlist adicionada pelo link")
-                                        newPlaylist = ""
-                                        message = existing?.let { "$it já estava na lista; agora toca pelo link" } ?: "Adicionada: $name"
                                     }
                                 }
                             }
