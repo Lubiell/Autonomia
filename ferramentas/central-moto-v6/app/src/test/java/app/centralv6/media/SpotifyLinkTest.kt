@@ -56,6 +56,17 @@ class SpotifyLinkTest {
         )
     }
 
+    @Test fun nomeEscritoJuntoDoLink() {
+        val link = "https://open.spotify.com/playlist/352LP76JIjgMkhw0r6WHZn?si=x&utm_source=copy-link"
+        assertEquals("Estrada", SpotifyLink.nameBeside("Estrada $link"))
+        assertEquals("Rock da Estrada", SpotifyLink.nameBeside("$link Rock da Estrada"))
+        assertEquals("Estrada", SpotifyLink.nameBeside("Estrada - $link"))
+        assertEquals("Estrada", SpotifyLink.nameBeside("Estrada: spotify:playlist:352LP76JIjgMkhw0r6WHZn"))
+        assertEquals("Estrada", SpotifyLink.nameBeside("Estrada (open.spotify.com/playlist/352LP76JIjgMkhw0r6WHZn)"))
+        assertEquals(null, SpotifyLink.nameBeside(link))
+        assertEquals(null, SpotifyLink.nameBeside("  $link  "))
+    }
+
     @Test fun nomeDigitadoComSpotifyNaoViraLink() {
         assertEquals(SpotifyLink.Parsed.NotLink, SpotifyLink.parse("Spotify: Top Hits"))
         assertEquals(SpotifyLink.Parsed.NotLink, SpotifyLink.parse("spotify:rock"))

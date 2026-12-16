@@ -46,6 +46,17 @@ object SpotifyLink {
         }
     }
 
+    private val linkToken = Regex("""^[(<"']*(?:https?://)?(?:[a-z0-9-]+\.)*(?:spotify\.com|spotify\.link|spoti\.fi|spotify\.app\.link)/\S*$|^[(<"']*spotify:[a-z]+:\S*$""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Nome escrito junto do link ("Estrada https://open.spotify.com/playlist/…" → "Estrada").
+     * null quando só veio o link. Serve para playlist privada, cujo nome o Spotify não mostra sem login.
+     */
+    fun nameBeside(text: String): String? =
+        text.trim().split(Regex("""\s+""")).filterNot { linkToken.matches(it) }.joinToString(" ")
+            .trim { it.isWhitespace() || it in ":-–—|()<>\"'" }
+            .takeIf { it.isNotEmpty() }
+
     /** O que o Spotify entende para tocar ("spotify:playlist:ID"). */
     fun uri(id: String) = "spotify:playlist:$id"
 
