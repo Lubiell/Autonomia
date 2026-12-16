@@ -206,7 +206,8 @@ if [ "$SDK" -ge 28 ]; then
   for passo in "desligar modo estrada:false:desligado" "ligar modo estrada:true:ligado"; do
     IFS=: read -r frase esperado palavra <<<"$passo"
     app_sh "mkdir -p files && echo $frase > files/voice-test.txt" || fail "não consegui gravar a frase de teste"
-    adb logcat -c  # o log da volta anterior não vale como prova desta
+    # Conta as linhas antes (sem apagar o log: passos seguintes leem o que veio antes).
+    antes=$(adb logcat -d -s CentralV6 | grep -c "Modo estrada por voz: $palavra" || true)
     adb shell am start -a android.intent.action.VOICE_COMMAND -n "$PKG/.voice.VoiceCommandActivity" >/dev/null
     sleep 3
     wait_assistant_closed || fail "o assistente não terminou o comando \"$frase\" com a tela bloqueada"
@@ -217,8 +218,8 @@ if [ "$SDK" -ge 28 ]; then
       sleep 1
     done
     [ -n "$gravou" ] || fail "\"$frase\" com a tela bloqueada não deixou o Modo estrada = $esperado"
-    logs=$(adb logcat -d -s CentralV6)
-    grep -q "Modo estrada por voz: $palavra" <<<"$logs" || fail "o comando \"$frase\" não aparece no log do app"
+    depois=$(adb logcat -d -s CentralV6 | grep -c "Modo estrada por voz: $palavra" || true)
+    [ "${depois:-0}" -gt "${antes:-0}" ] || fail "o comando \"$frase\" não aparece no log do app"
     echo "ok: \"$frase\" → Modo estrada = $esperado"
   done
   app_sh "rm -f files/voice-test.txt" || true
