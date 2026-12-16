@@ -19,6 +19,23 @@ class CommandParserTest {
         assertEquals(Command.Battery, p("Quanto está a bateria do celular?"))
     }
 
+    @Test fun modoEstradaPorVoz() {
+        val on = Command.RoadMode(on = true)
+        val off = Command.RoadMode(on = false)
+        assertEquals(on, p("Oi assistente, ligar modo estrada."))
+        assertEquals(on, p("liga o modo estrada"))
+        assertEquals(on, p("ativar modo de estrada"))
+        assertEquals(on, p("modo estrada ligado"))
+        assertEquals(off, p("Desligar modo estrada"))
+        assertEquals(off, p("desliga o modo estrada"))
+        assertEquals(off, p("desativar o modo de estrada"))
+        assertEquals(off, p("modo estrada desligado"))
+        // Não pode virar ligação nem encerrar chamada.
+        assertEquals(Command.HangUp, p("desligar"))
+        assertEquals(Command.Call("estrada"), p("ligar para estrada"))
+        assertEquals(Command.Unknown("modo estrada"), p("modo estrada"))
+    }
+
     @Test fun variacoesFaladas() {
         assertEquals(Command.Call("joao"), p("liga pro João"))
         assertEquals(Command.Call("maria silva"), p("chamar Maria Silva"))

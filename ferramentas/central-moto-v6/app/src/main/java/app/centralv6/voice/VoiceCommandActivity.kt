@@ -31,12 +31,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import app.centralv6.central
+import app.centralv6.core.Device
 import app.centralv6.core.EventLog
 import app.centralv6.core.Permissions
 import app.centralv6.media.PlaylistChooser
 import app.centralv6.speech.Speaker
 import app.centralv6.ui.CentralTheme
 import app.centralv6.ui.Palette
+import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -139,12 +141,19 @@ class VoiceCommandActivity : ComponentActivity() {
         val listener = SpeechListener(this)
         var route = Speaker.Route.MEDIA
         try {
-            if (!Permissions.granted(this, Manifest.permission.RECORD_AUDIO)) {
+            // Só no emulador (teste automático): a frase vem de um arquivo em vez do microfone,
+            // para testar comandos de verdade com a tela bloqueada. Celular de verdade ignora.
+            val testPhrases = if (Device.isEmulator) {
+                File(filesDir, "voice-test.txt").takeIf { it.exists() }?.let { f ->
+                    f.readLines().map(String::trim).filter(String::isNotEmpty).also { f.delete() }
+                }?.takeIf { it.isNotEmpty() }
+            } else null
+            if (testPhrases == null && !Permissions.granted(this, Manifest.permission.RECORD_AUDIO)) {
                 status.value = "Sem permissão de microfone"
                 app.speaker.speakAndWait("Abra a Central V6 e libere o microfone.")
                 return
             }
-            if (!listener.available()) {
+            if (testPhrases == null && !listener.available()) {
                 status.value = "Reconhecimento de voz indisponível"
                 app.speaker.speakAndWait("O reconhecimento de voz do Android não está disponível.")
                 return
@@ -164,7 +173,7 @@ class VoiceCommandActivity : ComponentActivity() {
             )
             app.speaker.beepIfRoadMode(route)
             status.value = "Ouvindo…"
-            val options = listener.listen()
+            val options = testPhrases?.also { EventLog.add("Teste do emulador: frase de arquivo") } ?: listener.listen()
             if (options.isEmpty()) {
                 // 12 = idioma não suportado, 13 = idioma indisponível (pacote não baixado e sem internet).
                 if (listener.lastError == 12 || listener.lastError == 13) {

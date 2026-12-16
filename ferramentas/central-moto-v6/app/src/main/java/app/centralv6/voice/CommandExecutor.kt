@@ -85,6 +85,16 @@ class CommandExecutor(private val activity: Context) {
                 val pct = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
                 Outcome.Say("Bateria do celular em $pct por cento${if (bm.isCharging) ", carregando" else ""}.")
             }
+            is Command.RoadMode -> {
+                val was = app.settings.current.roadMode
+                if (was != cmd.on) app.settings.update { it.copy(roadMode = cmd.on) }
+                EventLog.add("Modo estrada por voz: ${if (cmd.on) "ligado" else "desligado"}")
+                Outcome.Say(when {
+                    was == cmd.on -> "O modo estrada já estava ${if (cmd.on) "ligado" else "desligado"}."
+                    cmd.on -> "Modo estrada ligado."
+                    else -> "Modo estrada desligado."
+                })
+            }
             Command.Cancel -> Outcome.Say("Cancelado.")
             is Command.Unknown -> Outcome.Say("Não entendi. Nada foi feito.")
         }

@@ -18,6 +18,8 @@ sealed interface Command {
     data object HangUp : Command
     data object WhoIsCalling : Command
     data object Battery : Command
+    /** "ligar/desligar modo estrada": muda a chave da tela (bipe, voz lenta, música pausada na fala). */
+    data class RoadMode(val on: Boolean) : Command
     data object Cancel : Command
     data class Unknown(val text: String) : Command
 }
