@@ -14,6 +14,7 @@ import app.centralv6.media.MediaHub
 import app.centralv6.media.PlaylistChooser
 import android.Manifest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /** O que o assistente faz depois de agir. */
@@ -45,7 +46,15 @@ class CommandExecutor(private val activity: Context, private val beforeMusic: ()
         val calls = app.calls
         return when (cmd) {
             Command.Play -> { beforeMusic(); media.play(); Outcome.Say(null) }
-            Command.Pause -> { media.pause(); Outcome.Say(null) }
+            Command.Pause -> {
+                // A música já está pausada pela escuta do assistente: pausa de vez, solta a pausa da escuta
+                // e, se o app de música retomar ao recuperar o som, pausa de novo.
+                media.pause()
+                beforeMusic()
+                delay(600)
+                if (media.isPlaying) media.pause()
+                Outcome.Say(null)
+            }
             Command.Next -> { beforeMusic(); media.next(); Outcome.Say(null) }
             Command.Previous -> { beforeMusic(); media.previous(); Outcome.Say(null) }
             Command.VolumeUp -> { repeat(2) { media.volumeUp() }; Outcome.Say("Volume aumentado") }
