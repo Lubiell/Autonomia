@@ -43,6 +43,10 @@ class ButtonMode(private val context: Context, private val scope: CoroutineScope
     /** Até quando as teclas que chegam são as que nós mesmos mandamos ao app de música (ignoradas). */
     private var bypassUntil = 0L
     private var paused = false
+    /** O teste dos botões viu um aperto que manda dois tocar/pausar (ex.: segurar o B no V6 Plus Riders). */
+    private var doubleSeen = false
+    /** Quando cada sinal rodou uma função pela última vez (para não rodar duas vezes no mesmo aperto). */
+    private val lastRun = mutableMapOf<ButtonSlot, Long>()
     private val bypass: (Int) -> Boolean = { sendAround(it) }
 
     /** false = não ligou (falta o acesso a notificações, sem ele não dá para repassar a música). */
@@ -59,6 +63,7 @@ class ButtonMode(private val context: Context, private val scope: CoroutineScope
             if (!it.start()) EventLog.add("Botões do capacete: não consegui tocar o som mudo")
         }
         app.media.keyBypass = bypass
+        doubleSeen = ButtonFunctions.doubleSeen(ButtonTestActivity.load(context))
         current = this
         // App de música voltou a tocar: as teclas iriam para ele. Recomeça o som mudo logo depois.
         watchJob = scope.launch {
@@ -90,6 +95,7 @@ class ButtonMode(private val context: Context, private val scope: CoroutineScope
 
     fun resumeAfterTest() {
         paused = false
+        doubleSeen = ButtonFunctions.doubleSeen(ButtonTestActivity.load(context))
         keys?.setActive(true)
     }
 
@@ -106,7 +112,7 @@ class ButtonMode(private val context: Context, private val scope: CoroutineScope
             return
         }
         val slot = ButtonFunctions.slotFor(signal) ?: return
-        if (slot == ButtonSlot.TOGGLE && ButtonFunctions.wantsDouble(app.settings.current.buttonActions)) {
+        if (slot == ButtonSlot.TOGGLE && ButtonFunctions.wantsDouble(app.settings.current.buttonActions, doubleSeen)) {
             val pending = pendingToggle
             if (pending?.isActive == true) {
                 pending.cancel()
@@ -127,12 +133,24 @@ class ButtonMode(private val context: Context, private val scope: CoroutineScope
     private fun run(slot: ButtonSlot, signal: Signal) {
         val s = app.settings.current
         val action = s.buttonActions[slot] ?: ButtonAction.DEFAULT
+        // Alguns botões mandam o mesmo sinal duas vezes num aperto só: a 2ª fecharia o assistente que a 1ª abriu.
+        // Só para o que fala ou abre o microfone: apertar "próxima" várias vezes seguidas tem que valer.
+        val now = SystemClock.uptimeMillis()
+        val guarded = action != ButtonAction.DEFAULT && !ButtonFunctions.isMusicOnly(action)
+        if (guarded) {
+            val last = lastRun[slot]
+            if (last != null && now - last < ButtonFunctions.REPEAT_MS) {
+                EventLog.add("Botão do capacete: ${slot.label} repetido no mesmo aperto, ignorado")
+                return
+            }
+        }
         EventLog.add("Botão do capacete: ${slot.label} → ${ButtonFunctions.actionLabel(slot, action)}")
         // Em ligação, só música: nada de abrir o assistente ou falar por cima.
         if (app.calls.phase() != CallManager.Phase.IDLE && action != ButtonAction.DEFAULT && !ButtonFunctions.isMusicOnly(action)) {
             EventLog.add("Botão do capacete: ignorado durante a ligação")
             return
         }
+        if (guarded) lastRun[slot] = now
         when (action) {
             // O botão do assistente não chega aqui (vem pela tela de voz), e o toque duplo só é
             // separado quando tem função própria: o normal é sempre repassar a tecla.

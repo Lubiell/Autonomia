@@ -49,8 +49,9 @@ import app.centralv6.ui.CentralTheme
 import app.centralv6.ui.Palette
 
 /**
- * Funções dos botões: escolhe o que cada sinal do capacete faz (tocar/pausar, próxima...).
- * Vale no Modo viagem, também com a tela desligada. O teste dos botões mostra qual botão manda cada sinal.
+ * Funções dos botões: escolhe o que cada botão do capacete faz. Com o teste dos botões feito, a lista é
+ * por botão e gesto (B · toque duplo...); a função vai para o sinal que esse botão manda, porque o celular
+ * só recebe o sinal. Sem o teste, a lista é por sinal. Vale no Modo viagem, também com a tela desligada.
  */
 class ButtonConfigActivity : ComponentActivity() {
     private val tested = mutableStateOf<List<StepResult>>(emptyList())
@@ -74,8 +75,10 @@ class ButtonConfigActivity : ComponentActivity() {
         val v by app.settings.values.collectAsState()
         val riding by RideService.running.collectAsState()
         val results = tested.value
-        // Os sinais que o teste viu aparecem primeiro.
-        val slots = ButtonSlot.entries.sortedBy { if (ButtonFunctions.seenBy(results, it).isNotEmpty()) 0 else 1 }
+        val pick: (ButtonSlot, ButtonAction) -> Unit = { slot, a ->
+            app.settings.update { it.copy(buttonActions = (it.buttonActions + (slot to a)).filterValues { x -> x != ButtonAction.DEFAULT }) }
+            EventLog.add("Funções dos botões: ${slot.label} → ${ButtonFunctions.actionLabel(slot, a)}")
+        }
         LazyColumn(
             Modifier.fillMaxSize().background(Palette.bg).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -133,43 +136,86 @@ class ButtonConfigActivity : ComponentActivity() {
                     startActivity(Intent(this@ButtonConfigActivity, ButtonTestActivity::class.java))
                 }
             }
-            items(slots) { slot ->
-                SlotRow(slot, v.buttonActions[slot] ?: ButtonAction.DEFAULT, ButtonFunctions.seenBy(results, slot), results.isNotEmpty()) { a ->
-                    app.settings.update { it.copy(buttonActions = (it.buttonActions + (slot to a)).filterValues { x -> x != ButtonAction.DEFAULT }) }
-                    EventLog.add("Funções dos botões: ${slot.label} → ${ButtonFunctions.actionLabel(slot, a)}")
+            if (results.isNotEmpty()) {
+                item {
+                    Text("Escolha a função de cada botão", color = Palette.accent, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                }
+                item {
+                    Text(
+                        "O celular não sabe qual botão foi apertado, só o sinal que chega. Botões que mandam o mesmo sinal " +
+                            "dividem a mesma função: mudar um muda o outro.",
+                        color = Palette.muted, fontSize = 15.sp,
+                    )
+                }
+                // Na ordem do painel, como no teste.
+                items(results) { r ->
+                    val slot = ButtonFunctions.slotForResult(r.signals)
+                    val others = slot?.let { s -> ButtonFunctions.seenBy(results, s).filter { it != r.step } }.orEmpty()
+                    ButtonRow(r, slot, slot?.let { v.buttonActions[it] } ?: ButtonAction.DEFAULT, others) { a -> slot?.let { pick(it, a) } }
+                }
+            } else {
+                item {
+                    Text(
+                        "Sem o teste, dá para escolher só pelo sinal. Faça o teste para escolher por botão.",
+                        color = Palette.muted, fontSize = 15.sp,
+                    )
+                }
+                items(ButtonSlot.entries) { slot ->
+                    SlotRow(slot, v.buttonActions[slot] ?: ButtonAction.DEFAULT) { a -> pick(slot, a) }
                 }
             }
             item { Spacer(Modifier.height(24.dp)) }
         }
     }
 
+    /** Um botão/gesto do teste: o sinal que manda e a função escolhida (ou por que não dá). */
     @Composable
-    private fun SlotRow(slot: ButtonSlot, action: ButtonAction, seenBy: List<Step>, tested: Boolean, onPick: (ButtonAction) -> Unit) {
-        var open by remember { mutableStateOf(false) }
+    private fun ButtonRow(r: StepResult, slot: ButtonSlot?, action: ButtonAction, sharing: List<Step>, onPick: (ButtonAction) -> Unit) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Palette.card).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text("${r.step.button} · ${r.step.gesture.label}", color = Palette.text, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            if (slot == null) {
+                Text(ButtonFunctions.whyNotConfigurable(r.signals), color = Palette.muted, fontSize = 15.sp)
+                return@Column
+            }
+            Text("Chega: ${ButtonPlan.describe(r.signals)}", color = Palette.ok, fontSize = 15.sp)
+            if (sharing.isNotEmpty()) {
+                Text(
+                    "Mesmo sinal de: " + sharing.joinToString("; ") { "${it.button} · ${it.gesture.label}" } + ". A função vale para todos.",
+                    color = Palette.bad, fontSize = 15.sp,
+                )
+            }
+            ActionPicker(slot, action, onPick)
+        }
+    }
+
+    /** Sem o teste: um sinal do capacete e a função escolhida. */
+    @Composable
+    private fun SlotRow(slot: ButtonSlot, action: ButtonAction, onPick: (ButtonAction) -> Unit) {
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Palette.card).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(slot.label, color = Palette.text, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            Text(
-                when {
-                    seenBy.isNotEmpty() -> "Chega por: " + seenBy.joinToString("; ") { "${it.button} (${it.gesture.label})" }
-                    tested -> "Nenhum botão mandou isto no teste."
-                    else -> "Faça o teste para saber qual botão manda isto."
-                },
-                color = if (seenBy.isNotEmpty()) Palette.ok else Palette.muted, fontSize = 15.sp,
-            )
-            Box {
-                Big(ButtonFunctions.actionLabel(slot, action), if (action == ButtonAction.DEFAULT) Palette.cardHigh else Palette.accent,
-                    if (action == ButtonAction.DEFAULT) Palette.text else Color.Black) { open = true }
-                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                    ButtonAction.entries.forEach { a ->
-                        DropdownMenuItem(
-                            text = { Text(ButtonFunctions.actionLabel(slot, a), fontSize = 18.sp) },
-                            onClick = { open = false; onPick(a) },
-                            modifier = Modifier.heightIn(min = 52.dp),
-                        )
-                    }
+            ActionPicker(slot, action, onPick)
+        }
+    }
+
+    @Composable
+    private fun ActionPicker(slot: ButtonSlot, action: ButtonAction, onPick: (ButtonAction) -> Unit) {
+        var open by remember { mutableStateOf(false) }
+        Box {
+            Big(ButtonFunctions.actionLabel(slot, action), if (action == ButtonAction.DEFAULT) Palette.cardHigh else Palette.accent,
+                if (action == ButtonAction.DEFAULT) Palette.text else Color.Black) { open = true }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                ButtonAction.entries.forEach { a ->
+                    DropdownMenuItem(
+                        text = { Text(ButtonFunctions.actionLabel(slot, a), fontSize = 18.sp) },
+                        onClick = { open = false; onPick(a) },
+                        modifier = Modifier.heightIn(min = 52.dp),
+                    )
                 }
             }
         }
