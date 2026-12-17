@@ -52,7 +52,7 @@ for seg in $rest; do
   for a in "$@"; do
     case "$a" in -exec | -exec=* | -o | -o=* | -p | -p* | --basetemp* | -*profile* | -toolexec* | \
       --junitxml* | --junit-xml* | --log-file* | --report-log* | --resultlog* | --cov-report* | --html* | \
-      -c | --rootdir* | --confcutdir* | --cache-dir* | --outputfile* | -coverprofile*) exit 0 ;; esac
+      -c | --rootdir* | --confcutdir* | --cache-dir* | --outputfile*) exit 0 ;; esac
   done
   [ -z "$seg" ] && continue
   if printf '%s' "$seg" | grep -Eqx "cd $A" ||
