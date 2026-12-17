@@ -345,9 +345,24 @@ XML
   sleep 4
   # A tecla vai pelo serviço de mídia do Android, o mesmo caminho das teclas do capacete pelo Bluetooth
   # (com a tela desligada, o Android 16 descarta a tecla injetada como se fosse do teclado).
+  # No Android 12 (API 31/32) a tecla mandada pelo shell com a tela desligada dá erro dentro do sistema
+  # antes de chegar a qualquer app (o comando imprime a ajuda e o erro). Lá o teste manda a tecla com a
+  # tela ligada e o app em segundo plano; as teclas do Bluetooth vêm por outro caminho do sistema.
+  tecla_tela_ligada=""
   tecla_midia() {
-    adb shell cmd media_session dispatch "$1" >/dev/null 2>&1 || adb shell media dispatch "$1" >/dev/null 2>&1 \
-      || adb shell input keyevent "$2"
+    if [ -z "$tecla_tela_ligada" ]; then
+      out=$(adb shell cmd media_session dispatch "$1" 2>&1 | tr -d '\r' || true)
+      grep -qiE "usage:|error|exception" <<<"$out" || return 0
+      echo "aviso: a tecla pelo serviço de mídia falhou neste Android: $(grep -iE 'error|exception' <<<"$out" | tail -1)"
+      echo "aviso: neste Android a tecla vai com a tela ligada e o app em segundo plano"
+      tecla_tela_ligada=1
+      adb shell input keyevent 224  # acende a tela
+      sleep 1
+      adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
+      adb shell input keyevent KEYCODE_HOME
+      sleep 2
+    fi
+    adb shell input keyevent "$2"
   }
   # Diagnóstico se a tecla não chegar: quem recebe as teclas e onde o app está parado.
   diag_botoes() {
@@ -366,7 +381,8 @@ XML
   tecla_midia play-pause KEYCODE_MEDIA_PLAY_PAUSE
   espera_log "Botão do capacete: Tocar/pausar → Dizer a bateria do celular" "$k1" || { diag_botoes; fail "tocar/pausar com a tela desligada não chegou às funções dos botões"; }
   espera_log "Comando: Battery" "$k2" || fail "tocar/pausar não disse a bateria"
-  echo "ok: tela desligada, tocar/pausar → bateria"
+  cond="tela desligada"; [ -n "$tecla_tela_ligada" ] && cond="tela ligada, app em segundo plano"
+  echo "ok: $cond, tocar/pausar → bateria"
   sleep 4
   app_sh "mkdir -p files && echo desligar modo estrada > files/voice-test.txt" || fail "não consegui gravar a frase de teste"
   k3=$(nlog "Assistente acionado (botão do capacete no Modo viagem, tela desligada)"); k4=$(nlog "Modo estrada por voz: desligado")
@@ -381,8 +397,11 @@ XML
     sleep 1
   done
   [ -n "$gravou" ] || fail "o pedido pelo botão com a tela desligada não desligou o Modo estrada"
-  echo "ok: tela desligada, próxima → assistente sem tela → \"desligar modo estrada\""
-  adb shell dumpsys power | grep -q "mWakefulness=Awake" && echo "aviso: a tela acendeu durante o teste"
+  echo "ok: $cond, próxima → assistente sem tela → \"desligar modo estrada\""
+  if [ -z "$tecla_tela_ligada" ]; then
+    power=$(adb shell dumpsys power)
+    grep -q "mWakefulness=Awake" <<<"$power" && echo "aviso: a tela acendeu durante o teste"
+  fi
   services=$(adb shell dumpsys activity services "$PKG")
   grep -q "isForeground=true" <<<"$services" || fail "o Modo viagem parou no teste das funções dos botões"
   alive || fail "o app fechou no teste das funções dos botões"
