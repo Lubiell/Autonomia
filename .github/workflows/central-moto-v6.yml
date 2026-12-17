@@ -193,6 +193,8 @@ jobs:
             echo "::error::APK com depuração ligada: não vai para o celular."; exit 1
           fi
           code=$(grep -o "versionCode='[0-9]*'" <<<"$badging" | grep -o '[0-9]\+')
+          # Nome da versão lido do próprio APK: não fica fixo aqui se o build.gradle mudar.
+          name=$(grep -o "versionName='[^']*'" <<<"$badging" | cut -d"'" -f2)
           tag="central-v6-$code"
           cp "$apk" "$RUNNER_TEMP/central-v6.apk"
           if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
@@ -204,6 +206,6 @@ jobs:
             echo "APK enviado para a release existente $tag" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0
           fi
           gh release create "$tag" "$RUNNER_TEMP/central-v6.apk" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Central V6 0.3.$code" --latest=false \
+            --title "Central V6 ${name:-$code}" --latest=false \
             --notes "Versão da Central V6 para a atualização automática do app (commit $GITHUB_SHA)."
           echo "publicada: $tag" | tee -a "$GITHUB_STEP_SUMMARY"

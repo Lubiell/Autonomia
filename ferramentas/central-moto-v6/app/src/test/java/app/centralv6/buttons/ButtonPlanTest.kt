@@ -5,16 +5,20 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ButtonPlanTest {
-    @Test fun seisBotoesTresToquesCada() {
-        assertEquals(18, ButtonPlan.steps.size)
-        assertEquals(Step("Telefone", Gesture.TAP), ButtonPlan.steps.first())
-        assertEquals(Step("FM", Gesture.HOLD), ButtonPlan.steps.last())
+    @Test fun noveBotoesNaOrdemDoAparelhoTresToquesCada() {
+        // Sem botão A e sem FM: o painel do V6 Plus Riders tem B, C, D, E, telefone, −, meio, + e moto.
+        assertEquals(listOf("B", "Telefone", "C", "Volume −", "Meio", "Volume +", "E", "Moto", "D"), ButtonPlan.buttons)
+        assertEquals(27, ButtonPlan.steps.size)
+        assertEquals(Step("B", Gesture.TAP), ButtonPlan.steps.first())
+        assertEquals(Step("D", Gesture.HOLD), ButtonPlan.steps.last())
     }
 
     @Test fun pedidoFaladoSemSimbolos() {
-        assertEquals("Botão telefone: dê um toque curto.", ButtonPlan.prompt(0))
-        assertEquals("Botão volume mais: dê dois toques rápidos.", ButtonPlan.prompt(4))
-        assertEquals("Botão A: segure por dois segundos e solte.", ButtonPlan.prompt(11))
+        assertEquals("Botão B: dê um toque curto.", ButtonPlan.prompt(0))
+        assertEquals("Botão telefone: dê dois toques rápidos.", ButtonPlan.prompt(4))
+        assertEquals("Botão do meio, entre o menos e o mais: dê um toque curto.", ButtonPlan.prompt(12))
+        assertEquals("Botão volume mais: segure por dois segundos e solte.", ButtonPlan.prompt(17))
+        assertEquals("Botão da moto: dê um toque curto.", ButtonPlan.prompt(21))
     }
 
     @Test fun teclaRecebidaViraSinal() {
@@ -36,24 +40,26 @@ class ButtonPlanTest {
         val r = listOf(
             StepResult(Step("Telefone", Gesture.TAP), listOf(Signal.PLAY_PAUSE)),
             StepResult(Step("Telefone", Gesture.HOLD), listOf(Signal.ASSISTANT)),
-            StepResult(Step("A", Gesture.TAP), emptyList()),
+            StepResult(Step("Moto", Gesture.TAP), emptyList()),
             StepResult(Step("Volume +", Gesture.HOLD), listOf(Signal.VOLUME_UP, Signal.NEXT)),
         )
         assertEquals(r, ButtonPlan.decode(ButtonPlan.encode(r)))
         assertEquals(emptyList<StepResult>(), ButtonPlan.decode(null))
         // Linha estragada ou de versão futura: ignora a linha, não o resto.
         assertEquals(listOf(r[0]), ButtonPlan.decode("lixo\nTelefone|TAP|PLAY_PAUSE,NAO_EXISTE\nX|TAP|NEXT"))
+        // Tabela de versão antiga (botões A e FM, que o aparelho não tem): essas linhas saem.
+        assertEquals(listOf(r[0]), ButtonPlan.decode("Telefone|TAP|PLAY_PAUSE\nA|TAP|NEXT\nFM|HOLD|"))
     }
 
     @Test fun testeParadoNoMeioNaoApagaATabela() {
         val antigo = ButtonPlan.steps.map { StepResult(it, listOf(Signal.PLAY_PAUSE)) }
         val novo = listOf(StepResult(Step("Telefone", Gesture.TAP), listOf(Signal.NEXT)))
         val junto = ButtonPlan.merge(antigo, novo)
-        assertEquals(18, junto.size)
-        assertEquals(listOf(Signal.NEXT), junto.first().signals)
-        assertEquals(listOf(Signal.PLAY_PAUSE), junto[1].signals)
+        assertEquals(27, junto.size)
+        assertEquals(listOf(Signal.NEXT), junto[3].signals)
+        assertEquals(listOf(Signal.PLAY_PAUSE), junto[4].signals)
         // Tabela vazia: fica só o que foi testado, na ordem dos passos.
-        val dois = listOf(StepResult(Step("FM", Gesture.TAP), emptyList()), StepResult(Step("Telefone", Gesture.HOLD), listOf(Signal.ASSISTANT)))
+        val dois = listOf(StepResult(Step("D", Gesture.TAP), emptyList()), StepResult(Step("Telefone", Gesture.HOLD), listOf(Signal.ASSISTANT)))
         assertEquals(listOf(dois[1], dois[0]), ButtonPlan.merge(emptyList(), dois))
     }
 }

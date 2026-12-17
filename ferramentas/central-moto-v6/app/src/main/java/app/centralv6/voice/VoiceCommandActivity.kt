@@ -1,6 +1,5 @@
 package app.centralv6.voice
 
-import android.app.KeyguardManager
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -36,6 +35,7 @@ import app.centralv6.buttons.ButtonSlot
 import app.centralv6.buttons.ButtonTestBus
 import app.centralv6.central
 import app.centralv6.core.EventLog
+import app.centralv6.core.isLocked
 import app.centralv6.ui.CentralTheme
 import app.centralv6.ui.Palette
 import kotlinx.coroutines.CompletableDeferred
@@ -156,7 +156,7 @@ class VoiceCommandActivity : ComponentActivity() {
         }
         val initial = ButtonFunctions.commandFor(action, s.roadMode, central.media.isPlaying)
         val origin = if (fromButton) "botão do intercomunicador / comando de voz do sistema" else "tela do app"
-        val locked = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
+        val locked = isLocked()
         if (initial == null) EventLog.add("Assistente acionado ($origin${if (locked) ", tela bloqueada" else ""})")
         val old = session
         session = lifecycleScope.launch {

@@ -1,15 +1,9 @@
 package app.centralv6.buttons
 
 import android.content.Context
-import android.content.Intent
-import android.media.AudioManager
-import android.media.AudioTrack
-import android.media.session.MediaSession
-import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
 import android.view.KeyEvent
-import androidx.core.content.IntentCompat
 import app.centralv6.calls.CallManager
 import app.centralv6.central
 import app.centralv6.core.EventLog
@@ -40,9 +34,7 @@ import kotlinx.coroutines.launch
  */
 class ButtonMode(private val context: Context, private val scope: CoroutineScope, private val micReady: () -> Boolean) {
     private val app = context.central
-    private val audio = context.getSystemService(AudioManager::class.java)
-    private var session: MediaSession? = null
-    private var silence: AudioTrack? = null
+    private var keys: KeySession? = null
     private var pendingToggle: Job? = null
     private var voiceJob: Job? = null
     /** O pedido em andamento foi aberto pelo botão do assistente (apertar de novo cancela). */
@@ -53,41 +45,19 @@ class ButtonMode(private val context: Context, private val scope: CoroutineScope
     private var paused = false
     private val bypass: (Int) -> Boolean = { sendAround(it) }
 
-    private val callback = object : MediaSession.Callback() {
-        override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
-            val ev = IntentCompat.getParcelableExtra(mediaButtonIntent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java) ?: return false
-            // Só o aperto: segurar repete o evento "apertado", e o soltar não conta.
-            if (ev.action == KeyEvent.ACTION_DOWN && ev.repeatCount == 0) {
-                // No Diagnóstico: mostra se os botões do capacete chegam (também com a tela desligada).
-                EventLog.add("Botões do capacete: chegou ${KeyEvent.keyCodeToString(ev.keyCode)}")
-                onSignal(ButtonPlan.signalForKey(ev.keyCode))
-            }
-            return true
-        }
-        // Alguns Android passam o comando do Bluetooth direto como ação, sem tecla.
-        override fun onPlay() = onSignal(Signal.PLAY)
-        override fun onPause() = onSignal(Signal.PAUSE)
-        override fun onSkipToNext() = onSignal(Signal.NEXT)
-        override fun onSkipToPrevious() = onSignal(Signal.PREVIOUS)
-        override fun onStop() = onSignal(Signal.STOP)
-        override fun onFastForward() = onSignal(Signal.FAST_FORWARD)
-        override fun onRewind() = onSignal(Signal.REWIND)
-    }
-
     /** false = não ligou (falta o acesso a notificações, sem ele não dá para repassar a música). */
     fun start(): Boolean {
         if (!Permissions.notificationAccess(context)) {
             EventLog.add("Botões do capacete: falta liberar o acesso a notificações da Central V6 (para repassar a música)")
             return false
         }
-        session = MediaSession(context, "CentralV6Botoes").apply {
-            setCallback(callback)
-            @Suppress("DEPRECATION")
-            if (Build.VERSION.SDK_INT < 26) setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
-            setPlaybackState(playingState())
-            isActive = true
+        keys = KeySession(context, "CentralV6Botoes") { signal, keyCode ->
+            // No Diagnóstico: mostra se os botões do capacete chegam (também com a tela desligada).
+            if (keyCode != null) EventLog.add("Botões do capacete: chegou ${KeyEvent.keyCodeToString(keyCode)}")
+            onSignal(signal)
+        }.also {
+            if (!it.start()) EventLog.add("Botões do capacete: não consegui tocar o som mudo")
         }
-        startSilence()
         app.media.keyBypass = bypass
         current = this
         // App de música voltou a tocar: as teclas iriam para ele. Recomeça o som mudo logo depois.
@@ -106,9 +76,8 @@ class ButtonMode(private val context: Context, private val scope: CoroutineScope
         pendingToggle?.cancel()
         voiceJob?.cancel()
         if (app.media.keyBypass === bypass) app.media.keyBypass = null
-        stopSilence()
-        session?.let { it.isActive = false; it.release() }
-        session = null
+        keys?.stop()
+        keys = null
         if (current === this) current = null
         EventLog.add("Botões do capacete: desligados")
     }
@@ -116,32 +85,18 @@ class ButtonMode(private val context: Context, private val scope: CoroutineScope
     /** Teste dos botões aberto: ele recebe as teclas; aqui fica quieto até o fim do teste. */
     fun pauseForTest() {
         paused = true
-        session?.isActive = false
-        stopSilence()
+        keys?.setActive(false)
     }
 
     fun resumeAfterTest() {
         paused = false
-        session?.isActive = true
-        reassert()
+        keys?.setActive(true)
     }
 
     /** Volta a ser "o último que tocou", para as teclas do capacete chegarem aqui. */
     private fun reassert() {
-        val s = session ?: return
         if (paused || SystemClock.uptimeMillis() < bypassUntil) return
-        stopSilence()
-        startSilence()
-        s.setPlaybackState(playingState())
-    }
-
-    private fun startSilence() {
-        silence = silentTrack() ?: run { EventLog.add("Botões do capacete: não consegui tocar o som mudo"); null }
-    }
-
-    private fun stopSilence() {
-        silence?.let { runCatching { it.stop() }; it.release() }
-        silence = null
+        keys?.restartSilence()
     }
 
     private fun onSignal(signal: Signal) {
@@ -179,11 +134,9 @@ class ButtonMode(private val context: Context, private val scope: CoroutineScope
             return
         }
         when (action) {
-            ButtonAction.DEFAULT -> when (slot) {
-                ButtonSlot.ASSISTANT -> voice(null)
-                ButtonSlot.TOGGLE_DOUBLE -> { forward(signal); forward(signal) }
-                else -> forward(signal)
-            }
+            // O botão do assistente não chega aqui (vem pela tela de voz), e o toque duplo só é
+            // separado quando tem função própria: o normal é sempre repassar a tecla.
+            ButtonAction.DEFAULT -> forward(signal)
             ButtonAction.ASSISTANT -> voice(null)
             ButtonAction.NOTHING -> Unit
             else -> {
@@ -258,20 +211,14 @@ class ButtonMode(private val context: Context, private val scope: CoroutineScope
      * Sai da frente por um instante para o Android entregar a tecla ao último app de música.
      */
     private fun sendAround(code: Int): Boolean {
-        val s = session ?: return false
+        val k = keys ?: return false
         EventLog.add("Botões do capacete: nenhum player aberto; mandei ${KeyEvent.keyCodeToString(code)} ao último app de música")
         bypassUntil = SystemClock.uptimeMillis() + BYPASS_MS
-        s.isActive = false
-        stopSilence()
-        val t = SystemClock.uptimeMillis()
-        audio.dispatchMediaKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0))
-        audio.dispatchMediaKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0))
+        k.setActive(false)
+        app.media.dispatchKey(code)
         scope.launch {
             delay(BYPASS_MS)
-            if (session === s && !paused) {
-                s.isActive = true
-                reassert()
-            }
+            if (keys === k && !paused) k.setActive(true)
         }
         return true
     }
