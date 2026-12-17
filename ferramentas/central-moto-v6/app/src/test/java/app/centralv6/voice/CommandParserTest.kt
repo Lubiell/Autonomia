@@ -1,6 +1,7 @@
 package app.centralv6.voice
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CommandParserTest {
@@ -140,5 +141,33 @@ class CommandParserTest {
         assertEquals(Confirmation.NO, CommandParser.parseConfirmation("não"))
         assertEquals(Confirmation.NO, CommandParser.parseConfirmation("não, cancela"))
         assertEquals(Confirmation.UNKNOWN, CommandParser.parseConfirmation("talvez"))
+    }
+
+    @Test fun somEMusicaNaoViramLigacao() {
+        assertEquals(Command.Play, p("liga o som"))
+        assertEquals(Command.Play, p("ligar a música"))
+        assertEquals(Command.Pause, p("desliga o som"))
+        assertEquals(Command.Pause, p("desligar a música"))
+        assertTrue(p("ligar o rádio") is Command.Unknown)
+        assertEquals(Command.Call("pedro"), p("liga pro Pedro"))
+    }
+
+    @Test fun nomeDaMusicaSemOArtigoNaFrente() {
+        assertEquals(Command.PlaySearch("evidencias", playlist = false), p("toca a música Evidências"))
+        assertEquals(Command.PlaySearch("roberto carlos", playlist = false), p("tocar as músicas do Roberto Carlos"))
+        assertEquals(Command.PlaySearch("legiao urbana", playlist = false), p("toca a banda Legião Urbana no Spotify"))
+        assertEquals(Command.PlaySearch("rock", playlist = false), p("toca rock"))
+    }
+
+    @Test fun qualquerMusicaEProximaAnteriorFaladasDeOutroJeito() {
+        listOf("toca uma música aí", "bota um som", "colocar música", "toca alguma coisa", "voltar a tocar").forEach {
+            assertEquals(it, Command.Play, p(it))
+        }
+        listOf("toca a próxima", "pula essa", "outra música").forEach { assertEquals(it, Command.Next, p(it)) }
+        listOf("tocar a anterior", "volta uma").forEach { assertEquals(it, Command.Previous, p(it)) }
+        listOf("parar de tocar", "silêncio").forEach { assertEquals(it, Command.Pause, p(it)) }
+        assertEquals(Command.VolumeUp, p("volume mais"))
+        assertEquals(Command.VolumeUp, p("aumentar o volume da música"))
+        assertEquals(Command.VolumeDown, p("volume menos"))
     }
 }

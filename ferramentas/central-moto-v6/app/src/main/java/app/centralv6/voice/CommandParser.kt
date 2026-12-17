@@ -19,6 +19,10 @@ object CommandParser {
     private val playlistSpelling = Regex("\\b(?:play|plei|pley|plai) ?list(s?)\\b")
     // "toca uma playlist aí", "...pra mim", "...por favor": cortesia, não é nome de playlist nem de música.
     private val trailingFiller = Regex("(?: (?:por favor|pra mim|para mim|pra gente|ai|agora|pra tocar|para tocar))+$")
+    // "toca a música Evidências", "toca as músicas do Roberto Carlos": o nome é o que vem depois.
+    private val searchLead = Regex("^(?:(?:a|o|as|os|uma|um) )?(?:musicas?|cancao|cancoes|album|disco|artista|banda|cantora?)(?: (?:de|do|da|dos|das))? ")
+    // "liga o som", "ligar o rádio": coisas, não pessoas da agenda.
+    private val notPeople = setOf("som", "o som", "musica", "a musica", "radio", "o radio", "a radio", "intercomunicador", "o intercomunicador")
 
     fun parse(raw: String): Command {
         var t = Text.normalize(raw)
@@ -38,6 +42,12 @@ object CommandParser {
                 t.matches(Regex("^modo (?:de )?estrada (?:desligado|desativado)$")) -> return Command.RoadMode(on = false)
         }
 
+        // Som e música antes das chamadas: "liga o som" não é ligar para alguém.
+        when {
+            t.matches(Regex("^(?:ligar|liga|ligue|soltar|solta)(?: o| a)? (?:som|musica)$")) -> return Command.Play
+            t.matches(Regex("^(?:desligar|desliga|desligue)(?: o| a)? (?:som|musica)$")) -> return Command.Pause
+        }
+
         // Chamadas primeiro: "cancelar ligação" não pode cair em "cancelar".
         when {
             t.matches(Regex("^(?:cancelar|cancela|encerrar|encerra|desligar|desliga|terminar|termina)(?: a)? (?:ligacao|chamada)$")) ||
@@ -49,31 +59,40 @@ object CommandParser {
         }
         callVerbs.find(t)?.let { m ->
             val target = m.groupValues[1].trim()
-            return if (target.isEmpty()) Command.Unknown(raw) else Command.Call(target)
+            return if (target.isEmpty() || target in notPeople) Command.Unknown(raw) else Command.Call(target)
         }
 
         // Mídia
         when {
             t.matches(Regex("^(?:proxima|proximo|pular|pula|avancar|avanca)(?: (?:musica|faixa|cancao))?$")) ||
+                t.matches(Regex("^(?:pular|pula|passar|passa) (?:essa|esta)(?: (?:musica|faixa))?$")) ||
+                t.matches(Regex("^outra (?:musica|faixa)$")) ||
+                t.matches(Regex("^(?:tocar|toca|toque)(?: a)? proxima(?: (?:musica|faixa))?$")) ||
                 t.matches(Regex("^(?:passar|passa) (?:a )?(?:musica|faixa)$")) ||
                 t.matches(Regex("^(?:trocar|troca|mudar|muda) (?:a |de )?(?:musica|faixa)$")) -> return Command.Next
             t.matches(Regex("^(?:voltar|volta|anterior)(?: a)?(?: (?:musica|faixa))?(?: anterior)?$")) ||
-                t.matches(Regex("^(?:musica|faixa) anterior$")) -> return Command.Previous
-            t.matches(Regex("^(?:pausar|pausa|pause|parar|para)(?: a)?(?: (?:musica|som|audio))?$")) -> return Command.Pause
-            t.matches(Regex("^(?:aumentar|aumenta|aumente|subir|sobe)(?: o)? (?:volume|som)$")) ||
-                t == "mais alto" || t == "volume mais alto" -> return Command.VolumeUp
-            t.matches(Regex("^(?:diminuir|diminui|diminua|abaixar|abaixa|abaixe|baixar|baixa)(?: o)? (?:volume|som)$")) ||
-                t == "mais baixo" || t == "volume mais baixo" -> return Command.VolumeDown
+                t.matches(Regex("^(?:musica|faixa) anterior$")) ||
+                t.matches(Regex("^(?:tocar|toca|toque)(?: a)? anterior(?: (?:musica|faixa))?$")) ||
+                t.matches(Regex("^(?:voltar|volta) uma(?: (?:musica|faixa))?$")) -> return Command.Previous
+            t.matches(Regex("^(?:pausar|pausa|pause|parar|para)(?: a)?(?: (?:musica|som|audio))?$")) ||
+                t.matches(Regex("^(?:parar|para|pare) de tocar$")) || t == "silencio" -> return Command.Pause
+            t.matches(Regex("^(?:aumentar|aumenta|aumente|subir|sobe)(?: o)? (?:volume|som)(?: da musica| do som)?$")) ||
+                t == "mais alto" || t == "volume mais alto" || t == "volume mais" -> return Command.VolumeUp
+            t.matches(Regex("^(?:diminuir|diminui|diminua|abaixar|abaixa|abaixe|baixar|baixa)(?: o)? (?:volume|som)(?: da musica| do som)?$")) ||
+                t == "mais baixo" || t == "volume mais baixo" || t == "volume menos" -> return Command.VolumeDown
             t.matches(Regex("^(?:que|qual)(?: e a)? musica(?: e essa| (?:esta|ta) tocando| e)?$")) ||
                 t.matches(Regex("^o que (?:esta|ta) tocando$")) -> return Command.NowPlaying
-            t.matches(Regex("^(?:tocar|toca|toque|continuar|continua|play|retomar|soltar o som)(?: a)?(?: musica)?$")) -> return Command.Play
+            t.matches(Regex("^(?:tocar|toca|toque|continuar|continua|play|retomar|soltar o som)(?: a)?(?: musica)?$")) ||
+                t.matches(Regex("^(?:voltar|volta) a tocar$")) ||
+                // "toca uma música aí", "bota um som": qualquer música, não uma busca por "uma música".
+                t.matches(Regex("^(?:tocar|toca|toque|colocar|coloca|botar|bota)(?: (?:uma|um|alguma))? (?:musica|som|coisa)$")) -> return Command.Play
         }
         playlistRe.find(t)?.let { m ->
             val name = withoutApp(m.groupValues[1].trim())
             return Command.PlaySearch(name.ifEmpty { null }, playlist = true)
         }
         playSearchRe.find(t)?.let { m ->
-            val q = withoutApp(m.groupValues[1].trim())
+            val q = withoutApp(m.groupValues[1].trim()).replace(searchLead, "").trim()
             return if (q.isEmpty()) Command.Play else Command.PlaySearch(q, playlist = false)
         }
 
