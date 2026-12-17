@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import app.centralv6.BuildConfig
 import app.centralv6.calls.Contact
+import app.centralv6.buttons.ButtonTestActivity
 import app.centralv6.central
 import app.centralv6.core.EventLog
 import app.centralv6.core.Permissions
@@ -426,7 +427,11 @@ fun Dashboard(
                     TextButton(onClick = { EventLog.clear() }) { Text("limpar") }
                 }
                 Text("Aperte cada botão do V6 Plus e veja aqui o que chegou ao celular.", color = Palette.muted, fontSize = 13.sp)
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(8.dp))
+                WideButton("Teste dos botões do capacete", Palette.cardHigh, Palette.text, height = 64) {
+                    ctx.startActivity(Intent(ctx, ButtonTestActivity::class.java))
+                }
+                Spacer(Modifier.height(8.dp))
                 if (log.isEmpty()) Text("Nenhum evento ainda.", color = Palette.muted, fontSize = 14.sp)
                 log.take(40).forEach { e -> Text("${e.time}  ${e.text}", color = Palette.text, fontSize = 13.sp) }
             }
