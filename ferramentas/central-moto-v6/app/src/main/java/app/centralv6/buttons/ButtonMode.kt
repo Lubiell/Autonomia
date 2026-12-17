@@ -57,7 +57,11 @@ class ButtonMode(private val context: Context, private val scope: CoroutineScope
         override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
             val ev = IntentCompat.getParcelableExtra(mediaButtonIntent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java) ?: return false
             // Só o aperto: segurar repete o evento "apertado", e o soltar não conta.
-            if (ev.action == KeyEvent.ACTION_DOWN && ev.repeatCount == 0) onSignal(ButtonPlan.signalForKey(ev.keyCode))
+            if (ev.action == KeyEvent.ACTION_DOWN && ev.repeatCount == 0) {
+                // No Diagnóstico: mostra se os botões do capacete chegam (também com a tela desligada).
+                EventLog.add("Botões do capacete: chegou ${KeyEvent.keyCodeToString(ev.keyCode)}")
+                onSignal(ButtonPlan.signalForKey(ev.keyCode))
+            }
             return true
         }
         // Alguns Android passam o comando do Bluetooth direto como ação, sem tecla.

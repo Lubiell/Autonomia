@@ -349,9 +349,22 @@ XML
     adb shell cmd media_session dispatch "$1" >/dev/null 2>&1 || adb shell media dispatch "$1" >/dev/null 2>&1 \
       || adb shell input keyevent "$2"
   }
+  # Diagnóstico se a tecla não chegar: quem recebe as teclas e onde o app está parado.
+  diag_botoes() {
+    adb shell cmd media_session dispatch play-pause 2>&1 | head -3 || true
+    adb shell dumpsys media_session 2>/dev/null | grep -iE "media button|centralv6|active=" | head -12 || true
+    pid=$(adb shell pidof "$PKG" | tr -d '\r')
+    if [ -n "$pid" ]; then
+      adb shell kill -3 "$pid" >/dev/null 2>&1 || true
+      sleep 3
+      t=$(adb shell "ls -t /data/anr 2>/dev/null | head -1" | tr -d '\r')
+      [ -n "$t" ] && adb shell "cat /data/anr/$t" 2>/dev/null | grep -A25 '"main"' | head -30 || true
+    fi
+    adb logcat -d -s CentralV6 | tail -8
+  }
   k1=$(nlog "Botão do capacete: Tocar/pausar → Dizer a bateria do celular"); k2=$(nlog "Comando: Battery")
   tecla_midia play-pause KEYCODE_MEDIA_PLAY_PAUSE
-  espera_log "Botão do capacete: Tocar/pausar → Dizer a bateria do celular" "$k1" || { adb logcat -d -s CentralV6 | tail -8; fail "tocar/pausar com a tela desligada não chegou às funções dos botões"; }
+  espera_log "Botão do capacete: Tocar/pausar → Dizer a bateria do celular" "$k1" || { diag_botoes; fail "tocar/pausar com a tela desligada não chegou às funções dos botões"; }
   espera_log "Comando: Battery" "$k2" || fail "tocar/pausar não disse a bateria"
   echo "ok: tela desligada, tocar/pausar → bateria"
   sleep 4
