@@ -318,7 +318,7 @@ XML
   adb push "$OUT/prefs-botoes.xml" /data/local/tmp/central-prefs.xml >/dev/null
   adb shell "chmod 644 /data/local/tmp/central-prefs.xml"
   app_sh "cat /data/local/tmp/central-prefs.xml > shared_prefs/central_v6.xml" || fail "não consegui gravar as funções dos botões"
-  k0=$(nlog "Botões do capacete: ligados")
+  k0=$(nlog "Botões do capacete: ligados"); km=$(nlog "microfone liberado para a tela desligada")
   adb shell am start -W -n "$PKG/.ui.MainActivity" >/dev/null
   sleep 2
   for _ in 1 2 3 4 5; do adb shell input swipe 500 500 500 1900 400; done
@@ -333,7 +333,7 @@ XML
   grep -q "isForeground=true" <<<"$services" || fail "o Modo viagem não ligou para o teste das funções dos botões"
   espera_log "Botões do capacete: ligados" "$k0" || { adb logcat -d -s CentralV6 | tail -8; fail "as funções dos botões não ligaram junto com o Modo viagem"; }
   if [ "$SDK" -ge 30 ]; then
-    [ "$(nlog "microfone liberado para a tela desligada")" -gt 0 ] || { adb logcat -d -s CentralV6 | grep -i microfone | tail -3; fail "o Modo viagem não pegou o tipo microfone"; }
+    [ "$(nlog "microfone liberado para a tela desligada")" -gt "$km" ] || { adb logcat -d -s CentralV6 | grep -i microfone | tail -3; fail "o Modo viagem não pegou o tipo microfone"; }
     echo "ok: Modo viagem com o microfone liberado para a tela desligada"
   fi
   adb shell input keyevent KEYCODE_HOME

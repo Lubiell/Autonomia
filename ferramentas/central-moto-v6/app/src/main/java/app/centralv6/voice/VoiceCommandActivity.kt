@@ -125,18 +125,13 @@ class VoiceCommandActivity : ComponentActivity() {
         // Botão apertado de novo com o pedido anterior ainda terminando (ex.: o Spotify abriu por cima
         // e esta tela ficou atrás, ainda falando): antes o aperto era ignorado e o assistente parecia
         // não responder mais. Agora interrompe o anterior e atende o novo.
-        if (session?.isActive == true) {
-            EventLog.add("Botão apertado de novo: interrompi o pedido anterior")
-            replaced = true
-            central.speaker.stop()
-        }
-        start(intent)
+        start(intent, replacing = session?.isActive == true)
     }
 
     /** O pedido em andamento foi trocado por um novo: o fim dele não fecha a tela. */
     private var replaced = false
 
-    private fun start(intent: Intent?) {
+    private fun start(intent: Intent?, replacing: Boolean = false) {
         // Teste dos botões aberto: o botão do assistente só é registrado lá, sem abrir o assistente.
         ButtonTestBus.onAssistant?.let { mark ->
             EventLog.add("Teste dos botões: chegou o botão do assistente")
@@ -152,6 +147,12 @@ class VoiceCommandActivity : ComponentActivity() {
             EventLog.add("Botão do capacete: ${ButtonSlot.ASSISTANT.label} → ${action.label}")
         }
         if (action == ButtonAction.NOTHING) { finish(); return }
+        // Só aqui, depois das saídas acima: se a tela fecha sem pedido novo, o anterior termina normal.
+        if (replacing) {
+            EventLog.add("Botão apertado de novo: interrompi o pedido anterior")
+            replaced = true
+            central.speaker.stop()
+        }
         val initial = ButtonFunctions.commandFor(action, s.roadMode, central.media.isPlaying)
         val origin = if (fromButton) "botão do intercomunicador / comando de voz do sistema" else "tela do app"
         val locked = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true

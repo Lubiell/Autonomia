@@ -234,9 +234,9 @@ class ButtonMode(private val context: Context, private val scope: CoroutineScope
                 return@launch
             }
             val me = coroutineContext.job
-            // Tela do assistente aberta (botão de telefone do capacete): ela fecha e este segue.
-            VoiceSession.claim(this@ButtonMode) { me.cancelAndJoin() }
             try {
+                // Tela do assistente aberta (botão de telefone do capacete): ela fecha e este segue.
+                VoiceSession.claim(this@ButtonMode) { me.cancelAndJoin() }
                 if (initial == null) {
                     val screenOff = context.getSystemService(PowerManager::class.java)?.isInteractive == false
                     EventLog.add("Assistente acionado (botão do capacete no Modo viagem${if (screenOff) ", tela desligada" else ""})")
