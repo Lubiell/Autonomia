@@ -10,6 +10,7 @@ Revisão do projeto inteiro (5 revisões em paralelo: scripts/CI, app Android, P
 - Simulador de aparelhos: imagem quebrada não é contada duas vezes; link no meio de uma frase não gera aviso de botão pequeno (WCAG 2.2); aviso quando a página não pôde ser medida; teste cobre `--rede=4g`.
 - `webapp-testing/with_server.py`: servidor com muito log não trava mais (pipe nunca lido), encerra também os processos filhos (`npm run dev`) e desiste na hora se o servidor morre; exemplos gravam na pasta temporária em vez de `/mnt/user-data`.
 - Caminhos e links: `idea-refine` aponta para o script certo; `claude-md-improver` e `revise-claude-md` usam `CLAUDE.local.md`; links mortos em `accessibility` e `performance`; contagens do README (44 skills, 40 atalhos).
+- Skills redundantes removidas: `ponytail-help`, `ponytail-gain`, `ponytail-audit`, `interview-me` e `using-agent-skills` (motivo em `decisoes.md`). O instalador não apaga skill antiga: quem já instalou remove essas 5 pastas de `~/.claude/skills/` à mão.
 - CI: o instalador também roda no bash 3.2 do macOS; a conferência do `.bat` compara com as contagens do repositório e exige os hooks no `settings.json`.
 
 ## 2026-12-16
