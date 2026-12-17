@@ -455,6 +455,9 @@ JSON
   adb shell am force-stop "$PKG"
   app_sh "mkdir -p files && echo http://10.0.2.2:8765 > files/update-source.txt && rm -f shared_prefs/central_v6_update.xml" \
     || fail "não consegui apontar o app para o servidor de teste"
+  # Com o acesso a notificações liberado, o Android religa o app logo depois do force-stop, e esse app já
+  # tem a última consulta na memória: fecha de novo para ele abrir lendo o servidor de teste.
+  adb shell am force-stop "$PKG"
   if [ "$SDK" -ge 26 ]; then
     adb shell appops set "$PKG" REQUEST_INSTALL_PACKAGES allow
   else
