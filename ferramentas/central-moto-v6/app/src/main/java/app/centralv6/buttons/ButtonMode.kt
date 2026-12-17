@@ -134,14 +134,15 @@ class ButtonMode(private val context: Context, private val scope: CoroutineScope
         val s = app.settings.current
         val action = s.buttonActions[slot] ?: ButtonAction.DEFAULT
         // Alguns botões mandam o mesmo sinal duas vezes num aperto só: a 2ª fecharia o assistente que a 1ª abriu.
+        // Só para o que fala ou abre o microfone: apertar "próxima" várias vezes seguidas tem que valer.
         val now = SystemClock.uptimeMillis()
-        if (action != ButtonAction.DEFAULT) {
+        val guarded = action != ButtonAction.DEFAULT && !ButtonFunctions.isMusicOnly(action)
+        if (guarded) {
             val last = lastRun[slot]
             if (last != null && now - last < ButtonFunctions.REPEAT_MS) {
                 EventLog.add("Botão do capacete: ${slot.label} repetido no mesmo aperto, ignorado")
                 return
             }
-            lastRun[slot] = now
         }
         EventLog.add("Botão do capacete: ${slot.label} → ${ButtonFunctions.actionLabel(slot, action)}")
         // Em ligação, só música: nada de abrir o assistente ou falar por cima.
@@ -149,6 +150,7 @@ class ButtonMode(private val context: Context, private val scope: CoroutineScope
             EventLog.add("Botão do capacete: ignorado durante a ligação")
             return
         }
+        if (guarded) lastRun[slot] = now
         when (action) {
             // O botão do assistente não chega aqui (vem pela tela de voz), e o toque duplo só é
             // separado quando tem função própria: o normal é sempre repassar a tecla.

@@ -66,7 +66,7 @@ object ButtonFunctions {
     fun wantsDouble(map: Map<ButtonSlot, ButtonAction>, doubleSeen: Boolean = false): Boolean =
         doubleSeen || (map[ButtonSlot.TOGGLE_DOUBLE] ?: ButtonAction.DEFAULT) != ButtonAction.DEFAULT
 
-    /** O mesmo sinal de novo dentro deste tempo, depois de rodar uma função, é o mesmo aperto (não roda de novo). */
+    /** O mesmo sinal de novo dentro deste tempo, depois de rodar uma função que fala ou abre o microfone, é o mesmo aperto. */
     const val REPEAT_MS = 1_200L
 
     /**

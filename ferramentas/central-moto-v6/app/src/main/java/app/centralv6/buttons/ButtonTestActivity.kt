@@ -98,7 +98,7 @@ class ButtonTestActivity : ComponentActivity() {
                 capture = c
                 c.start()
                 ButtonTestBus.onAssistant = { got(Signal.ASSISTANT) }
-                app.speaker.speakAndWait("Teste dos botões. Vou pedir cada botão do capacete. Depois de cada um, eu falo o que chegou ao celular.")
+                app.speaker.speakAndWait("Teste dos botões. Vou pedir cada botão do capacete. Espere eu terminar de falar para apertar. Depois de cada um, eu falo o que chegou ao celular.")
                 for (i in ButtonPlan.steps.indices) {
                     index.intValue = i
                     live.clear()
