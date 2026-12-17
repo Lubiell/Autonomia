@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -66,7 +67,7 @@ class VoiceCommandActivity : ComponentActivity() {
         setContent {
             CentralTheme {
                 Column(
-                    Modifier.fillMaxSize().background(Palette.bg).padding(24.dp),
+                    Modifier.fillMaxSize().background(Palette.bg).safeDrawingPadding().padding(24.dp),
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {

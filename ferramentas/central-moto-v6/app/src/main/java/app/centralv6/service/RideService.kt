@@ -57,7 +57,7 @@ class RideService : Service() {
         override fun onReceive(c: Context, i: Intent) {
             val level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
             val scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
-            if (level < 0) return
+            if (level < 0 || scale <= 0) return
             val pct = level * 100 / scale
             val status = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
             val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL

@@ -142,6 +142,16 @@ class TestNormalizar(unittest.TestCase):
         self.assertTrue(disparo.montar_texto("Oi {{nome}}", "Ana").startswith("Oi Ana"))
         self.assertIn(disparo.RODAPE, disparo.montar_texto("Oi", ""))
         self.assertEqual(disparo.montar_texto("Oi. Responda SAIR para sair.", "x").count("SAIR"), 1)
+        # "sair" no meio do texto ou no nome não é a instrução de saída: o rodapé continua
+        self.assertIn(disparo.RODAPE, disparo.montar_texto("A promoção vai sair hoje", "x"))
+        self.assertIn(disparo.RODAPE, disparo.montar_texto("Oi {{nome}}", "Sair"))
+        self.assertNotIn(disparo.RODAPE, disparo.montar_texto("Oi. Digite SAIR para parar.", "x"))
+
+    def test_intervalo_invalido(self):
+        import argparse
+        for ruim in ("nan-nan", "0-inf", "60-20", "-1-5", "x"):
+            with self.assertRaises(argparse.ArgumentTypeError, msg=ruim):
+                disparo.faixa(ruim)
 
 
 class TestDisparo(Base):
@@ -308,6 +318,34 @@ class TestDisparo(Base):
         self.assertEqual(cod, 0)
         self.assertEqual([c["chatId"] for _, _, c in self.envios()], ["5511900001111@c.us"])
         self.assertFalse(os.path.exists(self.arq("envios.csv")))
+
+    def test_campanha_salva_com_bom_pelo_bloco_de_notas(self):
+        with open(self.arq("campanha.json"), "w", encoding="utf-8-sig") as f:
+            json.dump({"texto": "Oi {{nome}}"}, f)
+        self.contatos([["11987654321", "Ana", "sim"]])
+        self.rodar("--enviar")
+        self.assertEqual(len(self.envios()), 1)
+
+    def test_campanha_invalida_ou_ausente_da_mensagem_clara(self):
+        with open(self.arq("campanha.json"), "w", encoding="utf-8") as f:
+            f.write("{texto: oi")
+        with self.assertRaisesRegex(SystemExit, "JSON válido"):
+            self.rodar()
+        os.remove(self.arq("campanha.json"))
+        with self.assertRaisesRegex(SystemExit, "não achei"):
+            self.rodar()
+
+    def test_csv_com_campo_a_mais_para_sem_enviar(self):
+        with open(self.arq("contatos.csv"), "w", encoding="utf-8") as f:
+            f.write("telefone,nome,consentimento\n11987654321,Silva, Joao,sim\n")
+        with self.assertRaisesRegex(SystemExit, "linha 2"):
+            self.rodar("--enviar")
+        self.assertEqual(FalsoOpenWA.pedidos, [])
+
+    def test_limite_dia_zero_recusa(self):
+        self.contatos([["11987654321", "Ana", "sim"]])
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            self.rodar("--limite-dia", "0")
 
     def test_enviar_sem_chave_recusa(self):
         os.environ.pop("OPENWA_API_KEY")

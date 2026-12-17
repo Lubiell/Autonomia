@@ -345,20 +345,52 @@ XML
   sleep 4
   # A tecla vai pelo serviço de mídia do Android, o mesmo caminho das teclas do capacete pelo Bluetooth
   # (com a tela desligada, o Android 16 descarta a tecla injetada como se fosse do teclado).
+  # No Android 12 (API 31/32) a tecla mandada pelo shell com a tela desligada dá erro dentro do sistema
+  # antes de chegar a qualquer app (o comando imprime a ajuda e o erro). Lá o teste manda a tecla com a
+  # tela ligada e o app em segundo plano; as teclas do Bluetooth vêm por outro caminho do sistema.
+  tecla_tela_ligada=""
   tecla_midia() {
-    adb shell cmd media_session dispatch "$1" >/dev/null 2>&1 || adb shell media dispatch "$1" >/dev/null 2>&1 \
-      || adb shell input keyevent "$2"
+    if [ -z "$tecla_tela_ligada" ]; then
+      out=$(adb shell cmd media_session dispatch "$1" 2>&1 | tr -d '\r' || true)
+      grep -qiE "usage:|error|exception" <<<"$out" || return 0
+      echo "aviso: a tecla pelo serviço de mídia falhou neste Android: $(grep -iE 'error|exception' <<<"$out" | tail -1)"
+      echo "aviso: neste Android a tecla vai com a tela ligada e o app em segundo plano"
+      tecla_tela_ligada=1
+      adb shell input keyevent 224  # acende a tela
+      sleep 1
+      adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
+      adb shell input keyevent KEYCODE_HOME
+      sleep 2
+    fi
+    adb shell input keyevent "$2"
+  }
+  # Diagnóstico se a tecla não chegar: quem recebe as teclas e onde o app está parado.
+  diag_botoes() {
+    adb shell cmd media_session dispatch play-pause 2>&1 | head -3 || true
+    adb shell dumpsys media_session 2>/dev/null | grep -iE "media button|centralv6|active=" | head -12 || true
+    pid=$(adb shell pidof "$PKG" | tr -d '\r')
+    if [ -n "$pid" ]; then
+      adb shell kill -3 "$pid" >/dev/null 2>&1 || true
+      sleep 3
+      t=$(adb shell "ls -t /data/anr 2>/dev/null | head -1" | tr -d '\r')
+      [ -n "$t" ] && adb shell "cat /data/anr/$t" 2>/dev/null | grep -A25 '"main"' | head -30 || true
+    fi
+    adb logcat -d -s CentralV6 | tail -8
   }
   k1=$(nlog "Botão do capacete: Tocar/pausar → Dizer a bateria do celular"); k2=$(nlog "Comando: Battery")
   tecla_midia play-pause KEYCODE_MEDIA_PLAY_PAUSE
-  espera_log "Botão do capacete: Tocar/pausar → Dizer a bateria do celular" "$k1" || { adb logcat -d -s CentralV6 | tail -8; fail "tocar/pausar com a tela desligada não chegou às funções dos botões"; }
+  espera_log "Botão do capacete: Tocar/pausar → Dizer a bateria do celular" "$k1" || { diag_botoes; fail "tocar/pausar com a tela desligada não chegou às funções dos botões"; }
   espera_log "Comando: Battery" "$k2" || fail "tocar/pausar não disse a bateria"
-  echo "ok: tela desligada, tocar/pausar → bateria"
+  cond="tela desligada"; [ -n "$tecla_tela_ligada" ] && cond="tela ligada, app em segundo plano"
+  echo "ok: $cond, tocar/pausar → bateria"
   sleep 4
   app_sh "mkdir -p files && echo desligar modo estrada > files/voice-test.txt" || fail "não consegui gravar a frase de teste"
-  k3=$(nlog "Assistente acionado (botão do capacete no Modo viagem, tela desligada)"); k4=$(nlog "Modo estrada por voz: desligado")
+  # Com a tela desligada o app acrescenta ", tela desligada" (no Android 12 o teste usa a tela ligada).
+  acionado="Assistente acionado (botão do capacete no Modo viagem"
+  [ -z "$tecla_tela_ligada" ] && acionado="Assistente acionado (botão do capacete no Modo viagem, tela desligada)"
+  k3=$(nlog "$acionado"); k4=$(nlog "Modo estrada por voz: desligado")
   tecla_midia next KEYCODE_MEDIA_NEXT
-  espera_log "Assistente acionado (botão do capacete no Modo viagem, tela desligada)" "$k3" \
+  espera_log "$acionado" "$k3" \
     || { adb logcat -d -s CentralV6 | tail -8; fail "próxima com a tela desligada não abriu o assistente"; }
   espera_log "Modo estrada por voz: desligado" "$k4" || { adb logcat -d -s CentralV6 | tail -8; fail "o assistente sem tela não executou o pedido"; }
   grep -q "ResumedActivity.*VoiceCommandActivity" <<<"$(adb shell dumpsys activity activities)" && fail "o assistente abriu tela (devia rodar sem tela)"
@@ -368,8 +400,11 @@ XML
     sleep 1
   done
   [ -n "$gravou" ] || fail "o pedido pelo botão com a tela desligada não desligou o Modo estrada"
-  echo "ok: tela desligada, próxima → assistente sem tela → \"desligar modo estrada\""
-  adb shell dumpsys power | grep -q "mWakefulness=Awake" && echo "aviso: a tela acendeu durante o teste"
+  echo "ok: $cond, próxima → assistente sem tela → \"desligar modo estrada\""
+  if [ -z "$tecla_tela_ligada" ]; then
+    power=$(adb shell dumpsys power)
+    grep -q "mWakefulness=Awake" <<<"$power" && echo "aviso: a tela acendeu durante o teste"
+  fi
   services=$(adb shell dumpsys activity services "$PKG")
   grep -q "isForeground=true" <<<"$services" || fail "o Modo viagem parou no teste das funções dos botões"
   alive || fail "o app fechou no teste das funções dos botões"
@@ -420,6 +455,9 @@ JSON
   adb shell am force-stop "$PKG"
   app_sh "mkdir -p files && echo http://10.0.2.2:8765 > files/update-source.txt && rm -f shared_prefs/central_v6_update.xml" \
     || fail "não consegui apontar o app para o servidor de teste"
+  # Com o acesso a notificações liberado, o Android religa o app logo depois do force-stop, e esse app já
+  # tem a última consulta na memória: fecha de novo para ele abrir lendo o servidor de teste.
+  adb shell am force-stop "$PKG"
   if [ "$SDK" -ge 26 ]; then
     adb shell appops set "$PKG" REQUEST_INSTALL_PACKAGES allow
   else

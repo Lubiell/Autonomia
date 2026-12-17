@@ -11,9 +11,11 @@ import csv
 import io
 import datetime as dt
 import json
+import math
 import mimetypes
 import os
 import random
+import re
 import socket
 import sys
 import time
@@ -22,6 +24,8 @@ import urllib.parse
 import urllib.request
 
 RODAPE = "Responda SAIR para não receber mais."
+# O texto já traz a instrução de saída? (não basta ter "sair": "a promoção vai sair hoje")
+TEM_SAIDA = re.compile(r"\b(?:responda|digite|envie|mande|escreva)\s+sair\b", re.IGNORECASE)
 # Não tenta de novo em outra rodada. "incerto" = o envio pode ter saído (timeout, 5xx,
 # resposta estranha): melhor conferir à mão do que mandar duas vezes.
 STATUS_FINAIS = {"enviado", "nao_existe", "incerto"}
@@ -96,14 +100,20 @@ def normalizar(telefone):
 
 def montar_texto(modelo, nome):
     texto = modelo.replace("{{nome}}", (nome or "").strip()).strip()
-    if "SAIR" not in texto.upper():
+    if not TEM_SAIDA.search(modelo):  # olha o modelo: o nome do contato não conta
         texto += "\n\n" + RODAPE
     return texto
 
 
 def carregar_campanha(caminho):
-    with open(caminho, encoding="utf-8") as f:
-        c = json.load(f)
+    try:
+        # utf-8-sig: o Bloco de Notas do Windows salva com BOM.
+        with open(caminho, encoding="utf-8-sig") as f:
+            c = json.load(f)
+    except OSError:
+        raise SystemExit(f"campanha: não achei {caminho}") from None
+    except json.JSONDecodeError as e:
+        raise SystemExit(f"campanha: {caminho} não é um JSON válido (linha {e.lineno}: {e.msg})") from None
     if not str(c.get("texto", "")).strip():
         raise SystemExit("campanha: falta o campo 'texto'")
     if c.get("imagem") and c.get("imagem_url"):
@@ -144,11 +154,19 @@ def ler_texto(caminho):
 
 
 def ler_csv(caminho):
-    texto = ler_texto(caminho)
-    amostra = texto[:2048]
-    sep = ";" if amostra.count(";") > amostra.count(",") else ","  # Excel em pt-BR salva com ;
-    return [{(k or "").strip().lower(): (v or "").strip() for k, v in linha.items()}
-            for linha in csv.DictReader(io.StringIO(texto, newline=""), delimiter=sep)]
+    try:
+        texto = ler_texto(caminho)
+    except OSError:
+        raise SystemExit(f"não achei {caminho}") from None
+    cabecalho = texto.split("\n", 1)[0]  # separador pelo cabeçalho: campos livres podem ter ; ou ,
+    sep = ";" if cabecalho.count(";") > cabecalho.count(",") else ","  # Excel em pt-BR salva com ;
+    linhas = []
+    for n, linha in enumerate(csv.DictReader(io.StringIO(texto, newline=""), delimiter=sep), start=2):
+        if None in linha:  # mais campos que o cabeçalho: vírgula solta no nome desloca as colunas
+            raise SystemExit(f"{caminho}, linha {n}: campos a mais que o cabeçalho "
+                             f"(ponha entre aspas o texto que tem '{sep}')")
+        linhas.append({(k or "").strip().lower(): (v or "").strip() for k, v in linha.items()})
+    return linhas
 
 
 def carregar_descadastro(caminho):
@@ -287,7 +305,7 @@ def faixa(texto):
         a, b = (float(x) for x in texto.split("-"))
     except ValueError:
         raise argparse.ArgumentTypeError("use MIN-MAX em segundos, ex.: 20-60") from None
-    if a < 0 or b < a:
+    if not (math.isfinite(a) and math.isfinite(b)) or a < 0 or b < a:
         raise argparse.ArgumentTypeError("MIN-MAX inválido")
     return a, b
 
@@ -305,13 +323,15 @@ def main(argv=None):
     p.add_argument("--enviar", action="store_true", help="envia de verdade (sem isto, só simula)")
     p.add_argument("--teste", metavar="NUMERO", help="manda só para este número e sai")
     a = p.parse_args(argv)
+    if a.limite_dia < 1:
+        p.error("--limite-dia precisa ser 1 ou mais")
 
     modelo, imagem = carregar_campanha(a.campanha)
     precisa_servidor = a.enviar or a.teste
-    chave = os.environ.get("OPENWA_API_KEY", "")
-    if precisa_servidor and (not chave or not a.sessao):
+    api_key = os.environ.get("OPENWA_API_KEY", "")
+    if precisa_servidor and (not api_key or not a.sessao):
         raise SystemExit("defina OPENWA_API_KEY e OPENWA_SESSAO (ou --sessao) antes de enviar")
-    cliente = ClienteOpenWA(a.url, a.sessao or "", chave)
+    cliente = ClienteOpenWA(a.url, a.sessao or "", api_key)
 
     if a.teste:
         numero = normalizar(a.teste)

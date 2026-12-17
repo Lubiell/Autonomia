@@ -51,7 +51,11 @@ class ButtonMode(private val context: Context, private val scope: CoroutineScope
             EventLog.add("Botões do capacete: falta liberar o acesso a notificações da Central V6 (para repassar a música)")
             return false
         }
-        keys = KeySession(context, "CentralV6Botoes") { signal, _ -> onSignal(signal) }.also {
+        keys = KeySession(context, "CentralV6Botoes") { signal, keyCode ->
+            // No Diagnóstico: mostra se os botões do capacete chegam (também com a tela desligada).
+            if (keyCode != null) EventLog.add("Botões do capacete: chegou ${KeyEvent.keyCodeToString(keyCode)}")
+            onSignal(signal)
+        }.also {
             if (!it.start()) EventLog.add("Botões do capacete: não consegui tocar o som mudo")
         }
         app.media.keyBypass = bypass

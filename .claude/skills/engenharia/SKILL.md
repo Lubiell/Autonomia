@@ -19,7 +19,6 @@ Escolha na tabela o método da etapa atual e siga as instruções completas em `
 | Etapa | Método | Antes |
 |---|---|---|
 | Ideia ainda vaga, testar premissas antes de decidir o que fazer. | `idea-refine` | `grill-me` |
-| Descobrir o que o usuário quer de fato, uma pergunta por vez. | `interview-me` | `grill-me` |
 | Especificação ou requisitos de recurso novo sem spec. | `spec-driven-development` | `spec` (tarefa de risco) |
 | Quebrar spec ou pedido grande em tarefas ordenadas. | `planning-and-task-breakdown` | `architect` |
 | Definir a régua de qualidade do projeto por escrito. | `constraint-driven-development` | — |
@@ -41,7 +40,6 @@ Escolha na tabela o método da etapa atual e siga as instruções completas em `
 |---|---|---|
 | Revisão de qualidade antes do merge. | `code-review-and-quality` | `reviewer` |
 | Revisão curta de um diff: lógica, segurança, carga, código sobrando. | `ponytail-review` | `reviewer` |
-| Auditoria do repositório inteiro, priorizada. | `ponytail-audit` | `melhorar-projeto` |
 | Simplificar código que funciona mas é difícil de ler. | `code-simplification` | `refatorar` |
 | Teste, build ou comportamento quebrado. | `debugging-and-error-recovery` | `debugger` |
 | Endurecer entrada, autenticação, dados ou integração. | `security-and-hardening` | `security` |
@@ -60,6 +58,3 @@ Escolha na tabela o método da etapa atual e siga as instruções completas em `
 | Atalhos marcados `shortcut:` deixados para depois. | `ponytail-debt` | — |
 | Fim de sessão longa: propor ao `CLAUDE.md` do projeto o que se aprendeu (pede ok antes de editar). | `revise-claude-md` | `claude-md-improver` |
 | Relatório do uso do Claude Code e do que foi entregue. | `receipts` | — |
-| Qual método serve, quando nenhum acima encaixa. | `using-agent-skills` | — |
-| Só se o usuário perguntar como usar o Ponytail. | `ponytail-help` | — |
-| Só se o usuário perguntar quanto o Ponytail economiza. | `ponytail-gain` | — |

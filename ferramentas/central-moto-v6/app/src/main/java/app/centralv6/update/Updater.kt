@@ -249,8 +249,7 @@ class Updater(private val context: Context, private val settings: Settings) {
                 // Android 12+: depois da 1ª atualização feita por aqui, as próximas podem dispensar o toque.
                 if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
             }
-            val id = installer.createSession(params)
-            sessionId = id
+            val id = installer.createSession(params).also { sessionId = it }
             installer.openSession(id).use { session ->
                 session.openWrite("central-v6.apk", 0, apk.length()).use { out ->
                     apk.inputStream().use { it.copyTo(out) }
@@ -262,8 +261,8 @@ class Updater(private val context: Context, private val settings: Settings) {
             }
             EventLog.add("Atualização: instalando a versão $code")
         }.onFailure {
-            // Sessão aberta e não entregue ficaria presa no instalador a cada nova tentativa.
-            if (sessionId >= 0) runCatching { installer.abandonSession(sessionId) }
+            // Sessão aberta e não confirmada fica presa no instalador do sistema: descarta.
+            if (sessionId != -1) runCatching { installer.abandonSession(sessionId) }
             EventLog.add("Atualização: falha ao instalar (${it.message})")
         }
     }
