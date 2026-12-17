@@ -2,10 +2,12 @@ package app.centralv6.calls
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.CallLog
 import android.provider.ContactsContract
 import android.telecom.TelecomManager
@@ -72,9 +74,17 @@ class CallManager(private val context: Context, private val settings: Settings) 
         return ok
     }
 
-    /** Liga já discando. Chamar só de uma tela aberta (o Android bloqueia a partir do fundo). */
+    /**
+     * Liga já discando. De uma tela aberta, pelo discador; sem tela (assistente pelo botão no Modo viagem,
+     * Android 10+ bloqueia abrir tela a partir do fundo), pelo Telecom, que abre a tela da chamada sozinho.
+     */
+    @SuppressLint("MissingPermission") // conferida logo abaixo
     fun call(activity: Context, number: String): Boolean {
         if (!Permissions.granted(context, Manifest.permission.CALL_PHONE)) return false
+        if (activity !is Activity && Build.VERSION.SDK_INT >= 29) {
+            return runCatching { telecom.placeCall(Uri.fromParts("tel", number, null), Bundle()) }
+                .onFailure { EventLog.add("Falha ao ligar sem tela: ${it.message}") }.isSuccess
+        }
         val i = Intent(Intent.ACTION_CALL, Uri.fromParts("tel", number, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return runCatching { activity.startActivity(i) }
             .onFailure { EventLog.add("Falha ao ligar: ${it.message}") }.isSuccess

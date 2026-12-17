@@ -67,16 +67,7 @@ class ButtonCapture(private val context: Context, private val onSignal: (Signal)
             })
             @Suppress("DEPRECATION")
             if (Build.VERSION.SDK_INT < 26) setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
-            setPlaybackState(
-                PlaybackState.Builder()
-                    .setActions(
-                        PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
-                            PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_STOP or
-                            PlaybackState.ACTION_FAST_FORWARD or PlaybackState.ACTION_REWIND,
-                    )
-                    .setState(PlaybackState.STATE_PLAYING, 0, 1f)
-                    .build(),
-            )
+            setPlaybackState(playingState())
             isActive = true
         }
         startSilence()
@@ -94,22 +85,8 @@ class ButtonCapture(private val context: Context, private val onSignal: (Signal)
         abandonFocus()
     }
 
-    /** Silêncio em loop: para o Android, a Central V6 passa a ser o app que está tocando. */
     private fun startSilence() {
-        val rate = 44_100
-        val frames = rate / 2
-        val bytes = frames * 2 * 2 // estéreo, 16 bits
-        val track = runCatching {
-            AudioTrack(
-                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build(),
-                AudioFormat.Builder().setSampleRate(rate).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build(),
-                bytes, AudioTrack.MODE_STATIC, AudioManager.AUDIO_SESSION_ID_GENERATE,
-            )
-        }.getOrNull() ?: run { EventLog.add("Teste dos botões: não consegui tocar o silêncio"); return }
-        track.write(ShortArray(frames * 2), 0, frames * 2)
-        track.setLoopPoints(0, frames, -1)
-        runCatching { track.play() }.onFailure { EventLog.add("Teste dos botões: silêncio não tocou: ${it.message}") }
-        silence = track
+        silence = silentTrack() ?: run { EventLog.add("Teste dos botões: não consegui tocar o silêncio"); null }
     }
 
     private fun requestFocus() {
@@ -141,7 +118,37 @@ class ButtonCapture(private val context: Context, private val onSignal: (Signal)
     }
 }
 
+/**
+ * Silêncio em loop (meio segundo repetido): para o Android, a Central V6 passa a ser o app que está
+ * tocando e recebe as teclas de mídia. null = o aparelho não deixou criar o som.
+ */
+internal fun silentTrack(): AudioTrack? {
+    val rate = 44_100
+    val frames = rate / 2
+    val bytes = frames * 2 * 2 // estéreo, 16 bits
+    val track = runCatching {
+        AudioTrack(
+            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build(),
+            AudioFormat.Builder().setSampleRate(rate).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build(),
+            bytes, AudioTrack.MODE_STATIC, AudioManager.AUDIO_SESSION_ID_GENERATE,
+        )
+    }.getOrNull() ?: return null
+    track.write(ShortArray(frames * 2), 0, frames * 2)
+    track.setLoopPoints(0, frames, -1)
+    return if (runCatching { track.play() }.isSuccess) track else { track.release(); null }
+}
+
 /** Ponte com a tela de voz: durante o teste, o botão do assistente é registrado em vez de abrir o assistente. */
 object ButtonTestBus {
     @Volatile var onAssistant: (() -> Unit)? = null
 }
+
+/** Estado da sessão de mídia de teclas que a Central V6 anuncia: "tocando", aceitando todas as teclas. */
+internal fun playingState(): PlaybackState = PlaybackState.Builder()
+    .setActions(
+        PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
+            PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_STOP or
+            PlaybackState.ACTION_FAST_FORWARD or PlaybackState.ACTION_REWIND,
+    )
+    .setState(PlaybackState.STATE_PLAYING, 0, 1f)
+    .build()
