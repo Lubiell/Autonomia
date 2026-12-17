@@ -28,7 +28,8 @@ sealed interface Outcome {
 }
 
 /**
- * Executa um [Command]. Recebe a tela aberta porque abrir discador/app de música exige primeiro plano.
+ * Executa um [Command]. Recebe a tela aberta (ou o serviço do Modo viagem, sem tela: aí não abre apps)
+ * porque abrir discador/app de música exige primeiro plano.
  * [beforeMusic] roda logo antes de mexer na música (fechar o microfone do capacete e soltar a pausa
  * que o assistente pôs na música para ouvir), senão a música voltaria pelo canal de chamada.
  */
@@ -145,6 +146,9 @@ class CommandExecutor(private val activity: Context, private val beforeMusic: ()
                 else null,
             )
             MediaHub.SearchRoute.FAILED -> Outcome.Say("Não consegui abrir o aplicativo de música.")
+            MediaHub.SearchRoute.NEEDS_SCREEN -> Outcome.Say(
+                "Com a tela desligada não consigo abrir o aplicativo de música. Deixe o Spotify aberto, tocando ou pausado, e peça de novo.",
+            )
         }
     }
 

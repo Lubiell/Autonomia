@@ -1,5 +1,6 @@
 package app.centralv6.media
 
+import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -9,6 +10,7 @@ import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.MediaStore
@@ -35,9 +37,17 @@ class MediaHub(private val context: Context) {
     val now: StateFlow<NowPlaying> = _now
     private var listening = false
     var onTrackChanged: ((NowPlaying) -> Unit)? = null
+    /**
+     * Botões do capacete no Modo viagem: a Central V6 é quem recebe as teclas de mídia. Sem player
+     * visível, a tecla mandada daqui voltaria para nós; quem pôs isto manda a tecla por fora.
+     */
+    var keyBypass: ((Int) -> Boolean)? = null
     private var stoppedAt = 0L
 
-    private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { list -> attach(list?.firstOrNull()) }
+    /** A sessão da própria Central V6 (botões do capacete, teste dos botões) não é o player de música. */
+    private fun List<MediaController>?.player() = this?.firstOrNull { it.packageName != context.packageName }
+
+    private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { list -> attach(list.player()) }
 
     private val callback = object : MediaController.Callback() {
         override fun onMetadataChanged(metadata: MediaMetadata?) = publish(logChange = true)
@@ -56,7 +66,7 @@ class MediaHub(private val context: Context) {
                 .onSuccess { listening = true }
                 .onFailure { EventLog.add("Sem acesso às sessões de mídia: ${it.message}") }
         }
-        attach(runCatching { sessions.getActiveSessions(listenerComponent).firstOrNull() }.getOrNull())
+        attach(runCatching { sessions.getActiveSessions(listenerComponent).player() }.getOrNull())
     }
 
     private fun attach(c: MediaController?) {
@@ -94,6 +104,9 @@ class MediaHub(private val context: Context) {
     fun next() = controller?.transportControls?.skipToNext() ?: key(KeyEvent.KEYCODE_MEDIA_NEXT)
     fun previous() = controller?.transportControls?.skipToPrevious() ?: key(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
     fun togglePlay() = if (_now.value.playing) pause() else play()
+    fun stop() = controller?.transportControls?.stop() ?: key(KeyEvent.KEYCODE_MEDIA_STOP)
+    fun fastForward() = controller?.transportControls?.fastForward() ?: key(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)
+    fun rewind() = controller?.transportControls?.rewind() ?: key(KeyEvent.KEYCODE_MEDIA_REWIND)
     val isPlaying get() = _now.value.playing
 
     /** Tocava agora ou parou há pouco (a chamada costuma pausar a música antes do aviso chegar). */
@@ -102,7 +115,11 @@ class MediaHub(private val context: Context) {
     fun volumeUp() = audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, 0)
     fun volumeDown() = audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, 0)
 
-    enum class SearchRoute { SESSION, APP, FAILED }
+    /** NEEDS_SCREEN: sem tela aberta (Android 10+) não dá para abrir o app de música. */
+    enum class SearchRoute { SESSION, APP, FAILED, NEEDS_SCREEN }
+
+    /** Android 10+ bloqueia abrir app a partir do fundo (assistente pelo botão no Modo viagem, sem tela). */
+    private fun cannotOpen(host: Context) = host !is Activity && Build.VERSION.SDK_INT >= 29
 
     /**
      * "Tocar playlist X". Primeiro pede direto à sessão de música ativa (funciona com a
@@ -136,6 +153,10 @@ class MediaHub(private val context: Context) {
             }
             if (packageName.isNotBlank()) setPackage(packageName)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (cannotOpen(activity)) {
+            EventLog.add("Busca de música: sem tela aberta não dá para abrir o app de música")
+            return SearchRoute.NEEDS_SCREEN
         }
         return if (runCatching { activity.startActivity(i) }.isSuccess) SearchRoute.APP else SearchRoute.FAILED
     }
@@ -176,6 +197,10 @@ class MediaHub(private val context: Context) {
             EventLog.add("Playlist pelo link: a tela de voz fechou antes de abrir o Spotify")
             return SearchRoute.FAILED
         }
+        if (cannotOpen(activity)) {
+            EventLog.add("Playlist pelo link: sem tela aberta não dá para abrir o Spotify")
+            return SearchRoute.NEEDS_SCREEN
+        }
         val i = Intent(Intent.ACTION_VIEW, Uri.parse(SpotifyLink.uri(id) + ":play")).apply {
             setPackage(SpotifyLink.PACKAGE)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -198,6 +223,7 @@ class MediaHub(private val context: Context) {
 
     /** Sem sessão visível: manda a tecla de mídia para o último player, como faria o capacete. */
     private fun key(code: Int) {
+        if (keyBypass?.invoke(code) == true) return
         val t = SystemClock.uptimeMillis()
         audio.dispatchMediaKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0))
         audio.dispatchMediaKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0))

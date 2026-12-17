@@ -298,6 +298,84 @@ shot 09-teste-botoes-resultado
 alive || fail "o app fechou no teste dos botões"
 adb shell input keyevent KEYCODE_BACK
 
+# Funções dos botões no Modo viagem, com a tela desligada: tocar/pausar foi configurado para dizer a
+# bateria e próxima para abrir o assistente. O assistente roda sem tela (no serviço) e ouve
+# "desligar modo estrada" (no emulador, de files/voice-test.txt).
+if [ "$SDK" -ge 28 ]; then
+  echo "== funções dos botões com a tela desligada"
+  adb shell cmd notification allow_listener "$PKG/$PKG.media.MediaAccessService" >/dev/null 2>&1 \
+    || adb shell settings put secure enabled_notification_listeners "$PKG/$PKG.media.MediaAccessService"
+  adb shell am force-stop "$PKG"
+  cat > "$OUT/prefs-botoes.xml" <<'XML'
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="playlists">[&quot;Rock Nacional&quot;,&quot;Estrada&quot;,&quot;Samba de Raiz&quot;]</string>
+    <boolean name="roadMode" value="true" />
+    <boolean name="buttonMode" value="true" />
+    <string name="buttonActions">TOGGLE=BATTERY;NEXT=ASSISTANT</string>
+</map>
+XML
+  adb push "$OUT/prefs-botoes.xml" /data/local/tmp/central-prefs.xml >/dev/null
+  adb shell "chmod 644 /data/local/tmp/central-prefs.xml"
+  app_sh "cat /data/local/tmp/central-prefs.xml > shared_prefs/central_v6.xml" || fail "não consegui gravar as funções dos botões"
+  k0=$(nlog "Botões do capacete: ligados")
+  adb shell am start -W -n "$PKG/.ui.MainActivity" >/dev/null
+  sleep 2
+  for _ in 1 2 3 4 5; do adb shell input swipe 500 500 500 1900 400; done
+  services=""
+  for _ in 1 2 3; do
+    sleep 3
+    tap_first 'checkable="true"'
+    sleep 4
+    services=$(adb shell dumpsys activity services "$PKG")
+    grep -q "RideService" <<<"$services" && break
+  done
+  grep -q "isForeground=true" <<<"$services" || fail "o Modo viagem não ligou para o teste das funções dos botões"
+  espera_log "Botões do capacete: ligados" "$k0" || { adb logcat -d -s CentralV6 | tail -8; fail "as funções dos botões não ligaram junto com o Modo viagem"; }
+  if [ "$SDK" -ge 30 ]; then
+    [ "$(nlog "microfone liberado para a tela desligada")" -gt 0 ] || { adb logcat -d -s CentralV6 | grep -i microfone | tail -3; fail "o Modo viagem não pegou o tipo microfone"; }
+    echo "ok: Modo viagem com o microfone liberado para a tela desligada"
+  fi
+  adb shell input keyevent KEYCODE_HOME
+  adb shell input keyevent 223  # apaga a tela
+  sleep 4
+  k1=$(nlog "Botão do capacete: Tocar/pausar → Dizer a bateria do celular"); k2=$(nlog "Comando: Battery")
+  adb shell input keyevent KEYCODE_MEDIA_PLAY_PAUSE
+  espera_log "Botão do capacete: Tocar/pausar → Dizer a bateria do celular" "$k1" || { adb logcat -d -s CentralV6 | tail -8; fail "tocar/pausar com a tela desligada não chegou às funções dos botões"; }
+  espera_log "Comando: Battery" "$k2" || fail "tocar/pausar não disse a bateria"
+  echo "ok: tela desligada, tocar/pausar → bateria"
+  sleep 4
+  app_sh "mkdir -p files && echo desligar modo estrada > files/voice-test.txt" || fail "não consegui gravar a frase de teste"
+  k3=$(nlog "Assistente acionado (botão do capacete no Modo viagem, tela desligada)"); k4=$(nlog "Modo estrada por voz: desligado")
+  adb shell input keyevent KEYCODE_MEDIA_NEXT
+  espera_log "Assistente acionado (botão do capacete no Modo viagem, tela desligada)" "$k3" \
+    || { adb logcat -d -s CentralV6 | tail -8; fail "próxima com a tela desligada não abriu o assistente"; }
+  espera_log "Modo estrada por voz: desligado" "$k4" || { adb logcat -d -s CentralV6 | tail -8; fail "o assistente sem tela não executou o pedido"; }
+  grep -q "ResumedActivity.*VoiceCommandActivity" <<<"$(adb shell dumpsys activity activities)" && fail "o assistente abriu tela (devia rodar sem tela)"
+  gravou=""
+  for _ in $(seq 1 10); do
+    if app_sh "grep -q roadMode.*false shared_prefs/central_v6.xml" >/dev/null; then gravou=1; break; fi
+    sleep 1
+  done
+  [ -n "$gravou" ] || fail "o pedido pelo botão com a tela desligada não desligou o Modo estrada"
+  echo "ok: tela desligada, próxima → assistente sem tela → \"desligar modo estrada\""
+  adb shell dumpsys power | grep -q "mWakefulness=Awake" && echo "aviso: a tela acendeu durante o teste"
+  services=$(adb shell dumpsys activity services "$PKG")
+  grep -q "isForeground=true" <<<"$services" || fail "o Modo viagem parou no teste das funções dos botões"
+  alive || fail "o app fechou no teste das funções dos botões"
+  adb shell input keyevent 224
+  adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
+  sleep 2
+  adb shell am start -n "$PKG/.buttons.ButtonConfigActivity" >/dev/null
+  sleep 3
+  shot 10-funcoes-dos-botoes
+  grep -q "ResumedActivity.*ButtonConfigActivity" <<<"$(adb shell dumpsys activity activities)" || fail "a tela das funções dos botões não abriu"
+  alive || fail "o app fechou na tela das funções dos botões"
+  adb shell input keyevent KEYCODE_BACK
+else
+  echo "== funções dos botões com a tela desligada: pulado no Android $SDK"
+fi
+
 # versionCode instalado (dumpsys gravado no aparelho e puxado: no Android 6 a saída longa chega cortada).
 installed_code() {
   # Vazio se não der para ler (o chamador trata); nunca derruba o script pelo set -e.

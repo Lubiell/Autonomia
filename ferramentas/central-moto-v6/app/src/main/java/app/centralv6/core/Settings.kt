@@ -1,6 +1,9 @@
 package app.centralv6.core
 
 import android.content.Context
+import app.centralv6.buttons.ButtonAction
+import app.centralv6.buttons.ButtonFunctions
+import app.centralv6.buttons.ButtonSlot
 import app.centralv6.calls.Contact
 import app.centralv6.media.PlaylistChooser
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +33,10 @@ class Settings(context: Context) {
         /** Nome da playlist -> ID da playlist no Spotify, para as adicionadas pelo link (toca a playlist exata). */
         val spotifyIds: Map<String, String> = emptyMap(),
         val favorites: List<Contact> = emptyList(),
+        /** Botões do capacete com a tela desligada: no Modo viagem a Central V6 recebe os botões de música. */
+        val buttonMode: Boolean = false,
+        /** Função escolhida para cada sinal de botão (ausente = normal). */
+        val buttonActions: Map<ButtonSlot, ButtonAction> = emptyMap(),
     ) {
         /** ID do Spotify da playlist salva com esse nome (ignorando maiúsculas e acentos), se veio de link. */
         fun spotifyIdFor(name: String): String? =
@@ -59,6 +66,8 @@ class Settings(context: Context) {
             // Chave separada: a lista "playlists" continua só com nomes (versão anterior lê sem problema).
             .putString("playlistsSpotify", JSONObject(v.spotifyIds).toString())
             .putString("favorites", favs.toString())
+            .putBoolean("buttonMode", v.buttonMode)
+            .putString("buttonActions", ButtonFunctions.encode(v.buttonActions))
             .apply()
         _values.value = v
     }
@@ -99,6 +108,8 @@ class Settings(context: Context) {
             playlists = loadPlaylists(),
             spotifyIds = loadSpotifyIds(),
             favorites = favs,
+            buttonMode = prefs.getBoolean("buttonMode", false),
+            buttonActions = ButtonFunctions.decode(prefs.getString("buttonActions", null)),
         )
     }
 }

@@ -1,5 +1,6 @@
 package app.centralv6.service
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -17,10 +18,12 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import app.centralv6.R
+import app.centralv6.buttons.ButtonMode
 import app.centralv6.calls.CallWatcher
 import app.centralv6.central
 import app.centralv6.core.BatteryAlertPolicy
 import app.centralv6.core.EventLog
+import app.centralv6.core.Permissions
 import app.centralv6.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,13 +31,17 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
  * Modo viagem: serviço em primeiro plano (notificação fixa) que mantém o app vivo com a
  * tela desligada para anunciar chamadas, bateria fraca e queda do intercomunicador.
  * Não fica ouvindo o microfone: o assistente só abre quando você aperta o botão.
+ * Com "Funções dos botões" ligado, também recebe os botões de música do capacete ([ButtonMode])
+ * e pede o tipo "microfone" ao Android, para o assistente ouvir com a tela desligada.
  */
 class RideService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -42,6 +49,9 @@ class RideService : Service() {
     private var started = false
     private val battery = BatteryAlertPolicy()
     private var startedAt = 0L
+    private var buttons: ButtonMode? = null
+    /** O Android liberou o microfone com a tela desligada (tipo "microfone" aceito, ou Android < 11). */
+    private var micReady = false
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
@@ -69,11 +79,7 @@ class RideService : Service() {
             getSystemService(NotificationManager::class.java)
                 .createNotificationChannel(NotificationChannel(CHANNEL, "Modo viagem", NotificationManager.IMPORTANCE_LOW))
         }
-        // Android 14+: sem a permissão de Bluetooth, este tipo de serviço é recusado. Não trava: só não liga.
-        val ok = runCatching {
-            ServiceCompat.startForeground(this, 1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
-        }.onFailure { EventLog.add("Modo viagem não pôde iniciar: ${it.message}") }.isSuccess
-        if (!ok) { stopSelf(); return }
+        if (!goForeground()) { stopSelf(); return }
         started = true
 
         calls = CallWatcher(this).also { it.start() }
@@ -99,6 +105,17 @@ class RideService : Service() {
                 first = false
             }
         }
+        // Funções dos botões: liga e desliga junto com a chave da tela, sem reiniciar o Modo viagem.
+        scope.launch {
+            var first = true
+            central.settings.values.map { it.buttonMode }.distinctUntilChanged().collect { on ->
+                // A chave mudou com o app aberto: dá para pedir (ou devolver) o tipo "microfone" agora.
+                if (!first) goForeground()
+                first = false
+                buttons?.stop()
+                buttons = if (on) ButtonMode(this@RideService, scope) { micReady }.takeIf { it.start() } else null
+            }
+        }
         _running.value = true
         EventLog.add("Modo viagem ligado")
         central.speaker.speak("Modo viagem ativado")
@@ -111,6 +128,8 @@ class RideService : Service() {
 
     override fun onDestroy() {
         if (!started) { super.onDestroy(); return }
+        buttons?.stop()
+        buttons = null
         calls?.stop()
         runCatching { unregisterReceiver(batteryReceiver) }
         central.media.onTrackChanged = null
@@ -122,13 +141,44 @@ class RideService : Service() {
         super.onDestroy()
     }
 
+    /**
+     * Primeiro plano. Com as funções dos botões ligadas pede também o tipo "microfone": no Android 11+
+     * é o que deixa o assistente ouvir com a tela desligada. Só é aceito com o app aberto (ligar o Modo
+     * viagem pela tela); se o Android recusar, segue sem ele.
+     * Android 14+: sem a permissão de Bluetooth, o tipo "aparelho conectado" é recusado. Não trava: só não liga.
+     */
+    private fun goForeground(): Boolean {
+        val wantMic = central.settings.current.buttonMode && Build.VERSION.SDK_INT >= 30 &&
+            Permissions.granted(this, Manifest.permission.RECORD_AUDIO)
+        if (wantMic) {
+            val ok = runCatching {
+                ServiceCompat.startForeground(
+                    this, 1, notification(),
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+                )
+            }.onFailure { EventLog.add("Microfone com a tela desligada não liberado: ${it.message}") }.isSuccess
+            if (ok) {
+                if (!micReady) EventLog.add("Modo viagem: microfone liberado para a tela desligada")
+                micReady = true
+                return true
+            }
+        }
+        micReady = Build.VERSION.SDK_INT < 30
+        return runCatching {
+            ServiceCompat.startForeground(this, 1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        }.onFailure { EventLog.add("Modo viagem não pôde iniciar: ${it.message}") }.isSuccess
+    }
+
     private fun notification(): Notification {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 1, Intent(this, RideService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher)
             .setContentTitle("Central V6 — Modo viagem")
-            .setContentText("Anúncio de chamadas, bateria e conexão ativos")
+            .setContentText(
+                if (central.settings.current.buttonMode) "Chamadas, bateria, conexão e botões do capacete ativos"
+                else "Anúncio de chamadas, bateria e conexão ativos",
+            )
             .setOngoing(true)
             .setContentIntent(open)
             .addAction(0, "Desligar", stop)

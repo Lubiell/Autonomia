@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import app.centralv6.BuildConfig
 import app.centralv6.calls.Contact
+import app.centralv6.buttons.ButtonConfigActivity
 import app.centralv6.buttons.ButtonTestActivity
 import app.centralv6.central
 import app.centralv6.core.EventLog
@@ -430,6 +431,10 @@ fun Dashboard(
                 Spacer(Modifier.height(8.dp))
                 WideButton("Teste dos botões do capacete", Palette.cardHigh, Palette.text, height = 64) {
                     ctx.startActivity(Intent(ctx, ButtonTestActivity::class.java))
+                }
+                Spacer(Modifier.height(8.dp))
+                WideButton("Funções dos botões (tela desligada)", Palette.cardHigh, Palette.text, height = 64) {
+                    ctx.startActivity(Intent(ctx, ButtonConfigActivity::class.java))
                 }
                 Spacer(Modifier.height(8.dp))
                 if (log.isEmpty()) Text("Nenhum evento ainda.", color = Palette.muted, fontSize = 14.sp)

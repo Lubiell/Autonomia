@@ -87,6 +87,8 @@ class ButtonTestActivity : ComponentActivity() {
             }
             callSeen = false
             try {
+                // Funções dos botões ligadas no Modo viagem: dão licença durante o teste.
+                ButtonMode.current?.pauseForTest()
                 val c = ButtonCapture(this@ButtonTestActivity) { s -> live.add(s) }
                 capture = c
                 c.start()
@@ -162,6 +164,7 @@ class ButtonTestActivity : ComponentActivity() {
         ButtonTestBus.onAssistant = null
         capture?.stop()
         capture = null
+        ButtonMode.current?.resumeAfterTest()
     }
 
     @Composable
