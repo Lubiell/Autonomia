@@ -55,6 +55,8 @@ class ButtonTestActivity : ComponentActivity() {
     private val results = mutableStateListOf<StepResult>()
     private val saved = mutableStateListOf<StepResult>()
     private var skip = false
+    /** Ligação já vista durante o teste (começou por um botão). */
+    private var callSeen = false
     private var job: Job? = null
     private var capture: ButtonCapture? = null
 
@@ -76,11 +78,19 @@ class ButtonTestActivity : ComponentActivity() {
         phase.value = Phase.RUNNING
         job = lifecycleScope.launch {
             val app = central
-            val c = ButtonCapture(this@ButtonTestActivity) { s -> live.add(s) }
-            capture = c
-            c.start()
-            ButtonTestBus.onAssistant = { live.add(Signal.ASSISTANT) }
+            // Ligação em curso: o teste trataria como "o botão ligou" e desligaria a ligação de verdade.
+            if (app.calls.phase() != CallManager.Phase.IDLE) {
+                EventLog.add("Teste dos botões: não comecei, há uma ligação em curso")
+                app.speaker.speakAndWait("Termine a ligação antes de testar os botões.")
+                phase.value = if (saved.isEmpty()) Phase.INTRO else Phase.DONE
+                return@launch
+            }
+            callSeen = false
             try {
+                val c = ButtonCapture(this@ButtonTestActivity) { s -> live.add(s) }
+                capture = c
+                c.start()
+                ButtonTestBus.onAssistant = { live.add(Signal.ASSISTANT) }
                 app.speaker.speakAndWait("Teste dos botões. Vou pedir cada botão do capacete. Depois de cada um, eu falo o que chegou ao celular.")
                 for (i in ButtonPlan.steps.indices) {
                     index.intValue = i
@@ -88,6 +98,10 @@ class ButtonTestActivity : ComponentActivity() {
                     skip = false
                     EventLog.add("Teste dos botões: passo ${i + 1}/${ButtonPlan.steps.size} (${ButtonPlan.steps[i].button}, ${ButtonPlan.steps[i].gesture.label})")
                     app.speaker.speakAndWait(ButtonPlan.prompt(i))
+                    // No limite o volume não muda e o botão pareceria não mandar nada.
+                    if (ButtonPlan.steps[i].button.startsWith("Volume") && volumeAtLimit()) {
+                        app.speaker.speakAndWait("O volume do celular está no limite. Deixe no meio para este passo contar.")
+                    }
                     waitPresses(app.calls)
                     if (skip && live.isEmpty()) {
                         app.speaker.speakAndWait("Pulei.")
@@ -102,8 +116,10 @@ class ButtonTestActivity : ComponentActivity() {
             } finally {
                 finishCapture()
                 if (results.isNotEmpty()) {
-                    save(this@ButtonTestActivity, results)
-                    saved.clear(); saved.addAll(results)
+                    // Teste parado no meio: troca só os passos feitos agora, sem apagar o resto da tabela.
+                    val merged = ButtonPlan.merge(saved.toList(), results.toList())
+                    save(this@ButtonTestActivity, merged)
+                    saved.clear(); saved.addAll(merged)
                     EventLog.add("Teste dos botões: resultado salvo (${results.size} passos)")
                 }
                 phase.value = Phase.DONE
@@ -120,15 +136,26 @@ class ButtonTestActivity : ComponentActivity() {
         var firstAt = 0L
         while (!skip) {
             val now = SystemClock.elapsedRealtime()
-            if (calls.phase() == CallManager.Phase.IN_CALL && Signal.REDIAL !in live) {
+            // Só conta a ligação que começou durante o teste, uma vez por ligação (se não der para
+            // desligar sozinho, os passos seguintes não ficam todos marcados como rediscagem).
+            val inCall = calls.phase() != CallManager.Phase.IDLE
+            if (inCall && !callSeen) {
+                callSeen = true
                 live.add(Signal.REDIAL)
                 if (!calls.endCall()) EventLog.add("Teste dos botões: o botão ligou para o último número; desligue a ligação")
             }
+            if (!inCall) callSeen = false
             if (live.isNotEmpty() && firstAt == 0L) firstAt = now
             if (firstAt != 0L && now - firstAt >= 2_000) return
             if (firstAt == 0L && now - start >= 12_000) return
             delay(100)
         }
+    }
+
+    private fun volumeAtLimit(): Boolean {
+        val a = getSystemService(android.media.AudioManager::class.java) ?: return false
+        val v = a.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+        return v == 0 || v == a.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
     }
 
     private fun finishCapture() {
@@ -149,7 +176,8 @@ class ButtonTestActivity : ComponentActivity() {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
                             "Com o capacete ligado e conectado, o app pede cada botão do V6 Plus (toque curto, dois toques e segurar) " +
-                                "e mostra o que chegou ao celular. A música pausa durante o teste e volta no fim.",
+                                "e mostra o que chegou ao celular. A música pausa durante o teste e volta no fim. " +
+                                "Deixe o volume do celular no meio.",
                             color = Palette.text, fontSize = 18.sp,
                         )
                         Text(

@@ -72,6 +72,12 @@ object ButtonPlan {
         if (signals.isEmpty()) "Nada chegou ao celular."
         else "Chegou: " + signals.distinct().joinToString(" e ") { it.spoken } + "."
 
+    /** Junta um teste novo (talvez parcial) à tabela guardada: o passo refeito vale; os outros ficam; na ordem dos passos. */
+    fun merge(old: List<StepResult>, new: List<StepResult>): List<StepResult> {
+        val byStep = old.associateBy { it.step } + new.associateBy { it.step }
+        return steps.mapNotNull { byStep[it] }
+    }
+
     /** Uma linha por passo: "Telefone|TAP|PLAY_PAUSE,PLAY_PAUSE". */
     fun encode(results: List<StepResult>): String =
         results.joinToString("\n") { r -> "${r.step.button}|${r.step.gesture.name}|${r.signals.joinToString(",") { it.name }}" }

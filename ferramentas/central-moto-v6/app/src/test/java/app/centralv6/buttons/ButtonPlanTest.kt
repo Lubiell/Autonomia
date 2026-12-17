@@ -44,4 +44,16 @@ class ButtonPlanTest {
         // Linha estragada ou de versão futura: ignora a linha, não o resto.
         assertEquals(listOf(r[0]), ButtonPlan.decode("lixo\nTelefone|TAP|PLAY_PAUSE,NAO_EXISTE\nX|TAP|NEXT"))
     }
+
+    @Test fun testeParadoNoMeioNaoApagaATabela() {
+        val antigo = ButtonPlan.steps.map { StepResult(it, listOf(Signal.PLAY_PAUSE)) }
+        val novo = listOf(StepResult(Step("Telefone", Gesture.TAP), listOf(Signal.NEXT)))
+        val junto = ButtonPlan.merge(antigo, novo)
+        assertEquals(18, junto.size)
+        assertEquals(listOf(Signal.NEXT), junto.first().signals)
+        assertEquals(listOf(Signal.PLAY_PAUSE), junto[1].signals)
+        // Tabela vazia: fica só o que foi testado, na ordem dos passos.
+        val dois = listOf(StepResult(Step("FM", Gesture.TAP), emptyList()), StepResult(Step("Telefone", Gesture.HOLD), listOf(Signal.ASSISTANT)))
+        assertEquals(listOf(dois[1], dois[0]), ButtonPlan.merge(emptyList(), dois))
+    }
 }
