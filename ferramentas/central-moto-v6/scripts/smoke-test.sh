@@ -318,6 +318,10 @@ XML
   adb push "$OUT/prefs-botoes.xml" /data/local/tmp/central-prefs.xml >/dev/null
   adb shell "chmod 644 /data/local/tmp/central-prefs.xml"
   app_sh "cat /data/local/tmp/central-prefs.xml > shared_prefs/central_v6.xml" || fail "não consegui gravar as funções dos botões"
+  # O Android religa o app sozinho depois do force-stop (para o acesso a notificações), e esse app já
+  # leu as preferências antigas: fecha de novo para a próxima abertura ler a chave ligada.
+  adb shell am force-stop "$PKG"
+  app_sh "grep -q buttonMode shared_prefs/central_v6.xml" >/dev/null || fail "a chave das funções dos botões não ficou gravada"
   k0=$(nlog "Botões do capacete: ligados"); km=$(nlog "microfone liberado para a tela desligada")
   adb shell am start -W -n "$PKG/.ui.MainActivity" >/dev/null
   sleep 2
