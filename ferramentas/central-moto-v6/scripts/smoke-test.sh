@@ -276,25 +276,25 @@ sleep 3
 grep -q "ResumedActivity.*ButtonTestActivity" <<<"$(adb shell dumpsys activity activities)" || fail "a tela de teste dos botões não abriu"
 # Volume no meio, para o Volume + ter para onde subir (comando muda de nome entre versões).
 adb shell cmd media_session volume --stream 3 --set 4 >/dev/null 2>&1 || adb shell media volume --stream 3 --set 4 >/dev/null 2>&1 || true
-b1=$(nlog "Teste dos botões: passo 1/18"); b2=$(nlog "Teste dos botões: passo 2/18")
-b3=$(nlog "Teste dos botões: passo 3/18"); b4=$(nlog "Teste dos botões: passo 4/18"); b5=$(nlog "Teste dos botões: passo 5/18")
+b1=$(nlog "Teste dos botões: passo 1/27"); b2=$(nlog "Teste dos botões: passo 2/27")
+b3=$(nlog "Teste dos botões: passo 3/27"); b4=$(nlog "Teste dos botões: passo 4/27"); b5=$(nlog "Teste dos botões: passo 5/27")
 bs=$(nlog "Teste dos botões: resultado salvo")
 tap_first 'text="Começar"'
-espera_log "Teste dos botões: passo 1/18" "$b1" || fail "o teste dos botões não começou"
+espera_log "Teste dos botões: passo 1/27" "$b1" || fail "o teste dos botões não começou"
 adb shell input keyevent KEYCODE_MEDIA_PLAY_PAUSE
-espera_log "Teste dos botões: passo 2/18" "$b2" || fail "o passo 1 (telefone, toque curto) não terminou"
+espera_log "Teste dos botões: passo 2/27" "$b2" || fail "o passo 1 (B, toque curto) não terminou"
 adb shell input keyevent KEYCODE_MEDIA_NEXT
-espera_log "Teste dos botões: passo 3/18" "$b3" || fail "o passo 2 (telefone, toque duplo) não terminou"
+espera_log "Teste dos botões: passo 3/27" "$b3" || fail "o passo 2 (B, toque duplo) não terminou"
 adb shell am start -a android.intent.action.VOICE_COMMAND -n "$PKG/.voice.VoiceCommandActivity" >/dev/null
-espera_log "Teste dos botões: passo 4/18" "$b4" || fail "o passo 3 (telefone, segurar) não terminou"
+espera_log "Teste dos botões: passo 4/27" "$b4" || fail "o passo 3 (B, segurar) não terminou"
 adb shell input keyevent KEYCODE_VOLUME_UP
-espera_log "Teste dos botões: passo 5/18" "$b5" || fail "o passo 4 (volume +, toque curto) não terminou"
+espera_log "Teste dos botões: passo 5/27" "$b5" || fail "o passo 4 (telefone, toque curto) não terminou"
 shot 08-teste-botoes
 tap_first 'text="Parar"'
 espera_log "Teste dos botões: resultado salvo" "$bs" || fail "o teste dos botões não salvou o resultado"
 logs=$(adb logcat -d -s CentralV6)
-for esperado in "Telefone, toque curto → Tocar/pausar" "Telefone, toque duplo → Próxima música" \
-  "Telefone, segurar 2 s → Assistente de voz" "Volume +, toque curto → Volume +"; do
+for esperado in "B, toque curto → Tocar/pausar" "B, toque duplo → Próxima música" \
+  "B, segurar 2 s → Assistente de voz" "Telefone, toque curto → Volume +"; do
   grep -qF "$esperado" <<<"$logs" || { grep -F "Teste dos botões" <<<"$logs" | tail -12; fail "teste dos botões: faltou \"$esperado\""; }
   echo "ok: $esperado"
 done

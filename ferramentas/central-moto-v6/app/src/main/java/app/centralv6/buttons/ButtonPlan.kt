@@ -35,12 +35,18 @@ data class StepResult(val step: Step, val signals: List<Signal>)
  * resultado e como guardar. Sem Android (fora as constantes de tecla), para dar para testar.
  */
 object ButtonPlan {
-    /** Botões do V6 Plus, pelo manual: Telefone, Volume +, Volume −, A, B e FM. */
-    val buttons = listOf("Telefone", "Volume +", "Volume −", "A", "B", "FM")
+    /**
+     * Botões do painel do V6 Plus Riders, na ordem em que estão no aparelho: coluna da esquerda
+     * (B, telefone, C), do meio (volume −, botão do meio, volume +) e da direita (E, moto, D).
+     */
+    val buttons = listOf("B", "Telefone", "C", "Volume −", "Meio", "Volume +", "E", "Moto", "D")
 
     val steps: List<Step> = buttons.flatMap { b -> Gesture.entries.map { Step(b, it) } }
 
-    private val spokenButton = mapOf("Volume +" to "volume mais", "Volume −" to "volume menos", "Telefone" to "telefone")
+    private val spokenButton = mapOf(
+        "Volume +" to "volume mais", "Volume −" to "volume menos", "Telefone" to "telefone",
+        "Meio" to "do meio, entre o menos e o mais", "Moto" to "da moto",
+    )
 
     fun prompt(index: Int): String {
         val s = steps[index]

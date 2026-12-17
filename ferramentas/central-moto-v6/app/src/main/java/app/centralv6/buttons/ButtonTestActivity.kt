@@ -187,8 +187,8 @@ class ButtonTestActivity : ComponentActivity() {
                             color = Palette.text, fontSize = 18.sp,
                         )
                         Text(
-                            "Atenção: segure só 2 segundos. Segurar o botão de telefone por 5 s desliga o intercomunicador, e segurar " +
-                                "A ou B por 5 s entra no pareamento. Dois toques no telefone podem ligar para o último número: o app desliga na hora.",
+                            "Atenção: segure só 2 segundos. Segurar um botão por mais tempo pode desligar o intercomunicador ou " +
+                                "entrar no pareamento. Dois toques no telefone podem ligar para o último número: o app desliga na hora.",
                             color = Palette.bad, fontSize = 16.sp,
                         )
                         BigButton("Começar", Palette.accent, Color.Black) { begin() }
