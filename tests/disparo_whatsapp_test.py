@@ -8,9 +8,11 @@ import csv
 import io
 import json
 import os
+import socket
 import sys
 import tempfile
 import threading
+import unicodedata
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -27,6 +29,7 @@ class FalsoOpenWA(BaseHTTPRequestHandler):
     falhar_envio = False
     falhar_check = False
     resposta_invalida = False
+    cortar_envio = False
 
     def log_message(self, *a):
         pass
@@ -63,6 +66,9 @@ class FalsoOpenWA(BaseHTTPRequestHandler):
             return self._responder(401, {"message": "Unauthorized"})
         if FalsoOpenWA.falhar_envio:
             return self._responder(500, {"message": "engine down"})
+        if FalsoOpenWA.cortar_envio:  # recebeu o pedido e fechou sem responder
+            self.close_connection = True
+            return None
         if FalsoOpenWA.resposta_invalida:
             self.send_response(200)
             self.send_header("Content-Length", "2")
@@ -91,7 +97,9 @@ class Base(unittest.TestCase):
         FalsoOpenWA.falhar_envio = False
         FalsoOpenWA.falhar_check = False
         FalsoOpenWA.resposta_invalida = False
+        FalsoOpenWA.cortar_envio = False
         self.tmp = tempfile.mkdtemp()
+        self.descadastro("")  # com --enviar, o arquivo precisa existir (pode ser vazio)
         os.environ["OPENWA_API_KEY"] = CHAVE
         self.campanha({"texto": "Oi {{nome}}, novidades na loja!", "imagem_url": "https://ex.com/foto.jpg"})
         self.sleeps = []
@@ -99,6 +107,10 @@ class Base(unittest.TestCase):
 
     def arq(self, nome):
         return os.path.join(self.tmp, nome)
+
+    def descadastro(self, texto):
+        with open(self.arq("descadastro.csv"), "w", encoding="utf-8") as f:
+            f.write(texto)
 
     def campanha(self, dados):
         with open(self.arq("campanha.json"), "w", encoding="utf-8") as f:
@@ -291,9 +303,72 @@ class TestDisparo(Base):
         self.assertEqual(self.envios(), [])
 
     def test_avisa_quando_descadastro_nao_existe(self):
+        os.remove(self.arq("descadastro.csv"))
         self.contatos([["11987654321", "Ana", "sim"]])
         _, out = self.rodar()
         self.assertIn("não encontrado", out)
+
+    def test_enviar_sem_descadastro_para_e_flag_libera(self):
+        os.remove(self.arq("descadastro.csv"))
+        self.contatos([["11987654321", "Ana", "sim"]])
+        with self.assertRaisesRegex(SystemExit, "--sem-descadastro"):
+            self.rodar("--enviar")
+        self.assertEqual(FalsoOpenWA.pedidos, [])
+        self.assertFalse(os.path.exists(self.arq("envios.csv")))
+        self.rodar("--enviar", "--sem-descadastro")
+        self.assertEqual(len(self.envios()), 1)
+
+    def test_descadastro_com_cabecalho_e_telefone_em_outra_coluna(self):
+        self.descadastro("nome,telefone\nAna,11987654321\n\"Silva, Bia\";(21) 99999-0000\n")
+        self.contatos([["11987654321", "Ana", "sim"], ["21999990000", "Bia", "sim"],
+                       ["11911112222", "Cris", "sim"]])
+        self.rodar("--enviar")
+        self.assertEqual([c["chatId"] for _, _, c in self.envios()], ["5511911112222@c.us"])
+
+    def test_descadastro_com_cpf_antes_do_telefone_bloqueia_o_telefone(self):
+        self.descadastro("cpf,telefone\n12345678901,11987654321\n")
+        self.contatos([["11987654321", "Ana", "sim"]])
+        self.rodar("--enviar")
+        self.assertEqual(self.envios(), [])
+
+    def test_descadastro_com_linha_ilegivel_para_o_enviar(self):
+        self.descadastro("telefone\n11987654321\n98765-43\n\nAna sem numero\n")
+        self.contatos([["11911112222", "Cris", "sim"]])
+        with self.assertRaisesRegex(SystemExit, r"linha 3\)"):
+            self.rodar("--enviar")
+        self.assertEqual(FalsoOpenWA.pedidos, [])
+        cod, out = self.rodar()  # simulação só avisa
+        self.assertEqual(cod, 0)
+        self.assertIn("1 linha(s) sem telefone válido (linha 3)", out)
+
+    def test_consentimento_pela_primeira_palavra(self):
+        self.contatos([["11987654321", "Ana", "sem consentimento"], ["11911112222", "Bia", "pendente"],
+                       ["11933334444", "Cris", "Não autorizou"], ["11955556666", "Dani", "aguardando resposta"],
+                       ["11977778888", "Edu", "-"], ["11944445555", "Gil", unicodedata.normalize("NFD", "não")],
+                       ["11966667777", "Hugo", "revogou em 2026-11"],
+                       ["11922223333", "Fê", "sim 2026-10-01 balcão"]])
+        self.rodar("--enviar")
+        self.assertEqual([c["chatId"] for _, _, c in self.envios()], ["5511922223333@c.us"])
+
+    def test_conexao_cortada_no_envio_vira_incerto_e_nao_reenvia(self):
+        FalsoOpenWA.cortar_envio = True
+        self.contatos([["11987654321", "Ana", "sim"]])
+        _, out = self.rodar("--enviar")
+        self.assertEqual(self.log()[0]["status"], "incerto")
+        self.assertIn("confira no WhatsApp", out)
+        FalsoOpenWA.cortar_envio = False
+        FalsoOpenWA.pedidos = []
+        self.rodar("--enviar")
+        self.assertEqual(self.envios(), [])
+
+    def test_conexao_recusada_continua_erro(self):
+        with socket.socket() as so:  # porta livre e fechada: ninguém escuta
+            so.bind(("127.0.0.1", 0))
+            porta = so.getsockname()[1]
+        self.contatos([["11987654321", "Ana", "sim"]])
+        cod, _ = self.rodar("--enviar", "--url", "http://127.0.0.1:%d" % porta)
+        self.assertEqual([l["status"] for l in self.log()], ["erro"])
+        self.assertEqual(cod, 0)
 
     def test_espera_entre_envios_dentro_da_faixa(self):
         self.contatos([["1198765432%d" % i, "N", "sim"] for i in range(3)])

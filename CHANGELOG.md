@@ -3,6 +3,30 @@
 O que mudou no Autonomia, por data. Para atualizar uma instalação, rode o instalador de novo (`install.sh` ou `install.ps1`). O motivo de cada adoção ou recusa está em `.claude/skills/discover-resources/decisoes.md`.
 
 ## 2026-12-17
+Descadastro e consentimento no `disparo-whatsapp` (spec em `docs/specs/2026-12-17-descadastro-disparo.md`):
+- `descadastro.csv` é lido em todas as colunas (antes, só a 1ª: com cabeçalho `nome,telefone`, ninguém era bloqueado). Linha com números e sem telefone válido para o `--enviar`.
+- `--enviar` sem o `descadastro.csv` para; a flag nova `--sem-descadastro` libera, para a 1ª campanha. **Quem rodava sem o arquivo** precisa criá-lo vazio ou usar a flag.
+- Consentimento vale pela 1ª palavra: `sem consentimento`, `pendente`, `aguardando`, `negou`, `revogou`, `cancelou`, `nunca` e campo só com traço não recebem mais. `não` digitado no Mac/iPhone (til separado da letra) também conta.
+- Conexão que cai no meio do envio vira `incerto` (não reenvia) em vez de `erro`, e resposta HTTP cortada não derruba mais o script com traceback.
+
+Endurecimento do `guard.sh` e do `settings.json` (achados da revisão de segurança, com 100 casos novos em `tests/guard.test.sh`):
+- `guard.sh` bloqueia também:
+  - `git push` que apaga no remoto (`--delete`, `-d`, `origin :main`, `--mirror`, `--prune`);
+  - download executado por outro caminho (`| /bin/bash`, `| env bash`, `| tee f | sh`, `| python3`, `base64 -d | sh`);
+  - escrita na configuração depois de `cd .claude`;
+  - `git config core.hooksPath /dev/null`;
+  - `git clone -c`/`--upload-pack`;
+  - `gh release delete`, `gh api -X DELETE` e `terraform destroy`;
+  - `mkfs` e `dd of=/dev/…`;
+  - keystore (`.jks`) no commit.
+  - Um `cd` que não dá para seguir passa a examinar a pasta atual, em vez de pular o exame de segredos.
+- Menos falso positivo:
+  - mensagem de commit em heredoc (`git commit -F - <<'EOF'`, `-m "$(cat <<'EOF' …)"`) que cita `rm -rf` ou `curl | sh` não é bloqueada;
+  - nos agents somente leitura, `git tag -l 'v1.*'`, `git branch --list 'x*'` e `command -v` passam.
+- `settings.json`: pergunta também em `git -C dir push`; nega a leitura de `~/.git-credentials`, `~/.config/gh/hosts.yml`, `~/.npmrc`, `~/.claude/.credentials.json`, `*.jks` e `*.keystore`.
+- `snip.sh` não reescreve teste com flag que grava arquivo (`--junitxml`, `--cov-report`, `-c`…).
+- `verify-stop.sh` interrompe a verificação em 280 s, para registrar a falha antes de o hook ser morto.
+
 Revisão do projeto inteiro (5 revisões em paralelo: scripts/CI, app Android, Python/JS, skills/agents e segurança). Correções:
 - Central V6: contato salvo com artigo ("Meu Pai", "Minha Mãe") passa a ser achado por voz; o mesmo nome com dois números (celular e trabalho) não fica mais "ambíguo" para sempre; sessão de instalação que falha é descartada; telas "Teste dos botões" e do assistente respeitam a barra de status no Android 15+; dois toques em "Começar" não rodam dois testes; bateria com escala 0 não divide por zero.
 - `disparo.py`: o rodapé "Responda SAIR" não some mais quando o texto tem a palavra "sair" (ex.: "a promoção vai sair hoje") ou o contato se chama Sair; `campanha.json` salvo com BOM (Bloco de Notas) funciona; JSON inválido ou ausente e CSV com campo a mais dão mensagem clara em vez de traceback; separador do CSV decidido pelo cabeçalho; `--intervalo nan-nan`/`inf` e `--limite-dia 0` são recusados.
