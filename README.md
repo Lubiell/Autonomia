@@ -1,6 +1,6 @@
 # Claude Code — Orquestrador
 
-Configuração de orquestração para o Claude Code: regras permanentes, 15 agents especializados, 43 skills (mais 33 métodos de terceiros, acionados pelo roteador `engenharia`), 37 atalhos de comando (desenvolvimento, dados, marketing, produto, negócios, projetos, atendimento, educação, escrita, finanças pessoais, saúde e rotina, segurança, mídia, IA generativa e LGPD). É o cérebro geral do Claude: instala na pasta global e vale para qualquer projeto ou pedido, permissões, sandbox e um hook de segurança.
+Configuração de orquestração para o Claude Code: regras permanentes, 15 agents especializados, 44 skills (mais 33 métodos de terceiros, acionados pelo roteador `engenharia`), 40 atalhos de comando (desenvolvimento, dados, marketing, produto, negócios, projetos, atendimento, educação, escrita, finanças pessoais, saúde e rotina, segurança, mídia, IA generativa e LGPD). É o cérebro geral do Claude: instala na pasta global e vale para qualquer projeto ou pedido, permissões, sandbox e um hook de segurança.
 
 ```text
 CLAUDE.md                 regras permanentes e roteamento
@@ -66,8 +66,8 @@ CHANGELOG.md              o que mudou, por data
     ├── produto/              descoberta, feedback, PRD, priorização RICE, MVP, métricas
     ├── prompts-ia/           prompts para imagem, vídeo, texto e assistentes em outras IAs
     ├── cursos/               curso, aula, treinamento: objetivos, módulos, roteiro, avaliação
-    ├── atalhos/              roteador: escolhe e aplica sozinho um dos 39 atalhos abaixo
-    ├── (37 atalhos)          /humanizar, /resumir, /email, /plano, /depurar… — ver "Atalhos"
+    ├── atalhos/              roteador: escolhe e aplica sozinho um dos 40 atalhos abaixo
+    ├── (40 atalhos)          /humanizar, /resumir, /email, /plano, /depurar… — ver "Atalhos"
     ├── handoff/              /handoff: documento para outra sessão continuar (só por comando)
     ├── grill-me/             /grill-me: entrevista até o plano não ter pontas soltas (só por comando)
     └── discover-resources/   avaliar recurso externo antes de instalar
@@ -111,7 +111,7 @@ Rodam sozinhos: a skill `atalhos` (uma só descrição no contexto) reconhece o 
 | Programar | `/depurar` `/explicar-codigo` `/refatorar` `/otimizar` `/testes` |
 | Publicar e aprender | `/regex` `/mensagem-commit` `/documentar` `/quiz` `/comparar` |
 
-Pacotes de terceiros: o roteador `engenharia` (uma só descrição no contexto) os aciona sozinho quando a etapa de programação pede — especificar, TDD, revisar, depurar, lançar… —, sempre depois das skills e agents daqui. Também dá para chamar direto pelo comando: `/ponytail` (`lite`, `full`, `ultra`, `off`), `/ponytail-review`, `/ponytail-audit`, `/ponytail-debt`, `/ponytail-gain`, `/ponytail-help` as 25 do `addyosmani/agent-skills` (lista em `/using-agent-skills`), `/claude-md-improver` (audita o `CLAUDE.md`; também dispara sozinho), `/revise-claude-md` (grava no `CLAUDE.md` o que a sessão ensinou) e `/receipts` (relatório do seu uso do Claude Code; precisa de Node).
+Pacotes de terceiros: o roteador `engenharia` (uma só descrição no contexto) os aciona sozinho quando a etapa de programação pede — especificar, TDD, revisar, depurar, lançar… —, sempre depois das skills e agents daqui. Também dá para chamar direto pelo comando: `/ponytail` (`lite`, `full`, `ultra`, `off`), `/ponytail-review`, `/ponytail-audit`, `/ponytail-debt`, `/ponytail-gain`, `/ponytail-help`, as 25 do `addyosmani/agent-skills` (lista em `/using-agent-skills`), `/claude-md-improver` (audita o `CLAUDE.md`; também dispara sozinho), `/revise-claude-md` (grava no `CLAUDE.md` o que a sessão ensinou) e `/receipts` (relatório do seu uso do Claude Code; precisa de Node).
 
 ## Conectores (MCP) recomendados — opcionais
 Dão ao Claude acesso às suas contas e ferramentas. Não vêm instalados: cada um pede login ou chave sua. Instale só o que for usar, com o menor acesso possível (somente leitura quando existir), seguindo o README oficial de cada um.

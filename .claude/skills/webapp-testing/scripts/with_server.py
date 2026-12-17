@@ -14,22 +14,53 @@ Usage:
       -- python test.py
 """
 
-import subprocess
-import socket
-import time
-import sys
 import argparse
+import os
+import signal
+import socket
+import subprocess
+import sys
+import time
 
-def is_server_ready(port, timeout=30):
-    """Wait for server to be ready by polling the port."""
+
+def is_server_ready(port, timeout=30, process=None):
+    """Wait for server to be ready by polling the port (gives up early if the server exits)."""
     start_time = time.time()
     while time.time() - start_time < timeout:
+        if process is not None and process.poll() is not None:
+            return False
         try:
             with socket.create_connection(('localhost', port), timeout=1):
                 return True
-        except (socket.error, ConnectionRefusedError):
+        except OSError:
             time.sleep(0.5)
     return False
+
+
+def stop(process):
+    """Stop the server and its children (shell=True starts a shell; `npm run dev` runs under it)."""
+    if os.name != 'posix' and process.poll() is not None:
+        return
+    try:
+        if os.name == 'posix':
+            os.killpg(process.pid, signal.SIGTERM)
+        else:
+            process.terminate()
+        process.wait(timeout=5)
+        if os.name == 'posix':
+            time.sleep(0.2)
+            os.killpg(process.pid, signal.SIGKILL)  # filho que ignorou o SIGTERM
+    except subprocess.TimeoutExpired:
+        try:
+            if os.name == 'posix':
+                os.killpg(process.pid, signal.SIGKILL)
+            else:
+                process.kill()
+        except ProcessLookupError:
+            pass
+        process.wait()
+    except ProcessLookupError:
+        pass
 
 
 def main():
@@ -65,19 +96,23 @@ def main():
         for i, server in enumerate(servers):
             print(f"Starting server {i+1}/{len(servers)}: {server['cmd']}")
 
-            # Use shell=True to support commands with cd and &&
+            # Use shell=True to support commands with cd and &&.
+            # Output is not piped: an unread pipe fills up (~64 KB of logs) and freezes the server.
+            # Its own session lets stop() kill the whole process group, not just the shell.
             process = subprocess.Popen(
                 server['cmd'],
                 shell=True,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE
+                stdout=subprocess.DEVNULL,
+                start_new_session=(os.name == 'posix'),
             )
             server_processes.append(process)
 
             # Wait for this server to be ready
             print(f"Waiting for server on port {server['port']}...")
-            if not is_server_ready(server['port'], timeout=args.timeout):
-                raise RuntimeError(f"Server failed to start on port {server['port']} within {args.timeout}s")
+            if not is_server_ready(server['port'], timeout=args.timeout, process=process):
+                print(f"Error: server failed to start on port {server['port']} within {args.timeout}s"
+                      " (its errors, if any, are above)", file=sys.stderr)
+                sys.exit(1)
 
             print(f"Server ready on port {server['port']}")
 
@@ -85,19 +120,14 @@ def main():
 
         # Run the command
         print(f"Running: {' '.join(args.command)}\n")
-        result = subprocess.run(args.command)
+        result = subprocess.run(args.command, check=False)
         sys.exit(result.returncode)
 
     finally:
         # Clean up all servers
         print(f"\nStopping {len(server_processes)} server(s)...")
         for i, process in enumerate(server_processes):
-            try:
-                process.terminate()
-                process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait()
+            stop(process)
             print(f"Server {i+1} stopped")
         print("All servers stopped")
 

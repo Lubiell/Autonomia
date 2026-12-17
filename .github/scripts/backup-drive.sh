@@ -71,19 +71,24 @@ while IFS=$'\t' read -r name branch url; do
     falhas=$((falhas + 1))
     continue
   fi
-  git --git-dir="$repo_dir" bundle create -q "$work/$name.bundle" --all
-  git --git-dir="$repo_dir" archive --format=zip --prefix="$name/" -o "$work/$name.zip" "$branch"
-  git --git-dir="$repo_dir" log -1 --format='%H %cI %s' "$branch" > "$work/$name-versao.txt"
-  printf '%s' "$marca" > "$work/$name-refs.txt"
-
   # copyto sobrescreve o arquivo de mesmo nome. A marca vai por último:
   # se um envio falhar no meio, o próximo backup tenta de novo.
-  rclone copyto "$work/$name.zip" "$dest/$name/$name.zip"
-  rclone copyto "$work/$name.bundle" "$dest/$name/$name.bundle"
-  rclone copyto "$work/$name-versao.txt" "$dest/$name/$name-versao.txt"
-  rclone copyto "$work/$name-refs.txt" "$dest/$name/$name-refs.txt"
-  echo "$name: backup enviado ($head)"
-  feitos=$((feitos + 1))
+  # Encadeado com &&: falha num repositório conta como falha e segue para o
+  # próximo (dentro do "if" o set -e não derruba o script).
+  if git --git-dir="$repo_dir" bundle create -q "$work/$name.bundle" --all &&
+    git --git-dir="$repo_dir" archive --format=zip --prefix="$name/" -o "$work/$name.zip" "$branch" &&
+    git --git-dir="$repo_dir" log -1 --format='%H %cI %s' "$branch" > "$work/$name-versao.txt" &&
+    printf '%s' "$marca" > "$work/$name-refs.txt" &&
+    rclone copyto "$work/$name.zip" "$dest/$name/$name.zip" &&
+    rclone copyto "$work/$name.bundle" "$dest/$name/$name.bundle" &&
+    rclone copyto "$work/$name-versao.txt" "$dest/$name/$name-versao.txt" &&
+    rclone copyto "$work/$name-refs.txt" "$dest/$name/$name-refs.txt"; then
+    echo "$name: backup enviado ($head)"
+    feitos=$((feitos + 1))
+  else
+    echo "::warning::$name: falha ao gerar ou enviar o backup"
+    falhas=$((falhas + 1))
+  fi
   rm -r -f -- "$repo_dir" "$work/$name.zip" "$work/$name.bundle" "$work/$name-versao.txt" "$work/$name-refs.txt"
 done <<< "$repos"
 
@@ -113,12 +118,17 @@ while IFS=$'\t' read -r name tag file url; do
     falhas=$((falhas + 1))
     continue
   fi
-  (cd "$work" && sha256sum asset | sed "s/  asset\$/  $file/") > "$work/asset.sha256"
   # O arquivo primeiro e o .sha256 por último: envio pela metade é refeito no próximo backup.
-  rclone copyto "$work/asset" "$alvo/$file"
-  rclone copyto "$work/asset.sha256" "$alvo/$file.sha256"
-  echo "$name $tag: $file enviado"
-  versoes=$((versoes + 1))
+  # awk, não sed: nome de arquivo com & ou / estragaria a substituição.
+  if (cd "$work" && sha256sum asset | awk -v f="$file" '{print $1 "  " f}') > "$work/asset.sha256" &&
+    rclone copyto "$work/asset" "$alvo/$file" &&
+    rclone copyto "$work/asset.sha256" "$alvo/$file.sha256"; then
+    echo "$name $tag: $file enviado"
+    versoes=$((versoes + 1))
+  else
+    echo "::warning::$name $tag: falha ao enviar $file"
+    falhas=$((falhas + 1))
+  fi
   rm -f -- "$work/asset" "$work/asset.sha256"
 done <<< "$assets"
 

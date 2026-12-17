@@ -45,7 +45,8 @@ jobs:
           if [ "$RUNNER_OS" = macOS ]; then /bin/bash tests/package.test.sh; else bash tests/package.test.sh; fi
       - name: Instalador (install.sh)
         if: runner.os != 'Windows'
-        run: bash tests/install.test.sh
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then /bin/bash tests/install.test.sh; else bash tests/install.test.sh; fi
       - name: Backup no Drive (backup-drive.sh)
         if: runner.os == 'Linux'
         run: bash tests/backup-drive.test.sh
@@ -100,4 +101,9 @@ jobs:
           Write-Host "agents: $agents  skills: $skills"
           if (-not (Test-Path "$env:CLAUDE_HOME\CLAUDE.md")) { throw 'CLAUDE.md ausente' }
           if (-not (Test-Path "$env:CLAUDE_HOME\settings.json")) { throw 'settings.json ausente' }
-          if ($agents -lt 15 -or $skills -lt 100) { throw 'instalação incompleta' }
+          # Mesmas contagens do repositório: agent ou skill que não foi instalado aparece aqui.
+          $agentsRepo = (Get-ChildItem ".claude\agents\*.md").Count
+          $skillsRepo = (Get-ChildItem ".claude\skills" -Directory).Count
+          if ($agents -lt $agentsRepo -or $skills -lt $skillsRepo) { throw "instalação incompleta (repositório: $agentsRepo agents, $skillsRepo skills)" }
+          $settings = Get-Content "$env:CLAUDE_HOME\settings.json" -Raw | ConvertFrom-Json
+          if (@($settings.hooks.PreToolUse).Count -lt 1) { throw 'settings.json sem os hooks' }
