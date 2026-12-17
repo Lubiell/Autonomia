@@ -10,7 +10,7 @@ object CommandParser {
     private val wakePrefixes = listOf("oi assistente", "ola assistente", "ok assistente", "ei assistente", "assistente")
 
     private val callVerbs = Regex("^(?:ligar|liga|ligue|chamar|chama|telefonar|telefona|discar|disca)(?: (?:para|pra|pro|pa|ao|a|o))? (.+)$")
-    private val playlistRe = Regex("^(?:tocar|toca|toque|tocar a|toca a|colocar|coloca|botar|bota)(?: a| o| uma| as| minhas)? (?:minha |meu )?playlists?(?: (?:de|do|da|chamada))?(?: (.+))?$")
+    private val playlistRe = Regex("^(?:tocar|toca|toque|colocar|coloca|botar|bota)(?: a| o| uma| as| minhas)? (?:minha |meu )?playlists?(?: (?:de|do|da|chamada))?(?: (.+))?$")
     private val playSearchRe = Regex("^(?:tocar|toca|toque|colocar|coloca|botar|bota) (.+)$")
     // "do Spotify", "no YouTube Music": é onde tocar, não o nome da playlist ou da música.
     private val appSuffix = Regex("(?:^| )(?:do|no|na|da|pelo|pela|o|a)? ?(?:spotify|youtube music|youtube|deezer|apple music|amazon music|tidal|soundcloud|resso)$")
@@ -82,7 +82,7 @@ object CommandParser {
                 t == "mais baixo" || t == "volume mais baixo" || t == "volume menos" -> return Command.VolumeDown
             t.matches(Regex("^(?:que|qual)(?: e a)? musica(?: e essa| (?:esta|ta) tocando| e)?$")) ||
                 t.matches(Regex("^o que (?:esta|ta) tocando$")) -> return Command.NowPlaying
-            t.matches(Regex("^(?:tocar|toca|toque|continuar|continua|play|retomar|soltar o som)(?: a)?(?: musica)?$")) ||
+            t.matches(Regex("^(?:tocar|toca|toque|continuar|continua|play|retomar)(?: a)?(?: musica)?$")) ||
                 t.matches(Regex("^(?:voltar|volta) a tocar$")) ||
                 // "toca uma música aí", "bota um som": qualquer música, não uma busca por "uma música".
                 t.matches(Regex("^(?:tocar|toca|toque|colocar|coloca|botar|bota)(?: (?:uma|um|alguma))? (?:musica|som|coisa)$")) -> return Command.Play

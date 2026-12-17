@@ -142,21 +142,13 @@ class VoiceSession(private val host: Context, private val ui: VoiceUi = object :
                 app.speaker.speakAndWait("Ligar para ${c.name}? Diga sim ou não.", route)
                 ui.status("Sim ou não?")
                 if (!tap.isCompleted) app.speaker.beepIfRoadMode(route)
-                // O que vier primeiro: a voz ou o toque na tela.
-                coroutineScope {
-                    val spoken = async { if (tap.isCompleted) emptyList() else hear(6_000) }
-                    select {
-                        tap.onAwait { yes ->
-                            spoken.cancel()
-                            EventLog.add("Confirmação pela tela: ${if (yes) "sim" else "não"}")
-                            yes
-                        }
-                        spoken.onAwait { answer ->
-                            EventLog.add("Confirmação ouvida: ${answer.joinToString(" | ")}")
-                            CommandParser.confirmationFrom(answer) == Confirmation.YES
-                        }
-                    }
-                }
+                tapOrVoice(tap, 6_000,
+                    onTap = { yes -> EventLog.add("Confirmação pela tela: ${if (yes) "sim" else "não"}"); yes },
+                    onVoice = { answer ->
+                        EventLog.add("Confirmação ouvida: ${answer.joinToString(" | ")}")
+                        CommandParser.confirmationFrom(answer) == Confirmation.YES
+                    },
+                )
             } finally {
                 ui.yesNo(null)
             }
@@ -172,6 +164,16 @@ class VoiceSession(private val host: Context, private val ui: VoiceUi = object :
             if (!executor.placeCall(c)) app.speaker.speak("Não consegui ligar. Confira a permissão de chamadas.")
         }
     }
+
+    /** O que vier primeiro: o toque na tela ou a resposta falada (sem tela, só a voz). */
+    private suspend fun <T, R> tapOrVoice(tap: CompletableDeferred<T>, timeoutMs: Long, onTap: (T) -> R, onVoice: (List<String>) -> R): R =
+        coroutineScope {
+            val spoken = async { if (tap.isCompleted) emptyList() else hear(timeoutMs) }
+            select {
+                tap.onAwait { v -> spoken.cancel(); onTap(v) }
+                spoken.onAwait { answer -> onVoice(answer) }
+            }
+        }
 
     /** Ouve o microfone; no emulador, a próxima frase de teste do arquivo. */
     private suspend fun hear(timeoutMs: Long = 10_000): List<String> {
@@ -190,21 +192,13 @@ class VoiceSession(private val host: Context, private val ui: VoiceUi = object :
         val choice = try {
             app.speaker.speakAndWait(PlaylistChooser.question(names), route)
             if (!tap.isCompleted) app.speaker.beepIfRoadMode(route)
-            // O que vier primeiro: a voz ou o toque na tela.
-            coroutineScope {
-                val spoken = async { if (tap.isCompleted) emptyList() else hear(8_000) }
-                select {
-                    tap.onAwait { name ->
-                        spoken.cancel()
-                        EventLog.add("Playlist escolhida na tela: $name")
-                        PlaylistChooser.Choice.Picked(name)
-                    }
-                    spoken.onAwait { answer ->
-                        EventLog.add("Resposta ouvida: ${answer.joinToString(" | ")}")
-                        PlaylistChooser.pick(answer, names)
-                    }
-                }
-            }
+            tapOrVoice(tap, 8_000,
+                onTap = { name -> EventLog.add("Playlist escolhida na tela: $name"); PlaylistChooser.Choice.Picked(name) },
+                onVoice = { answer ->
+                    EventLog.add("Resposta ouvida: ${answer.joinToString(" | ")}")
+                    PlaylistChooser.pick(answer, names)
+                },
+            )
         } finally {
             ui.playlists(null)
         }

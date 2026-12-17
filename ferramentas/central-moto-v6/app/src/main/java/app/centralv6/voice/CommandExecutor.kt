@@ -1,6 +1,5 @@
 package app.centralv6.voice
 
-import android.app.KeyguardManager
 import android.content.Context
 import android.os.BatteryManager
 import app.centralv6.calls.CallManager
@@ -8,6 +7,7 @@ import app.centralv6.calls.Contact
 import app.centralv6.calls.MatchResult
 import app.centralv6.central
 import app.centralv6.core.EventLog
+import app.centralv6.core.isLocked
 import app.centralv6.core.Permissions
 import app.centralv6.core.Text
 import app.centralv6.media.MediaHub
@@ -38,7 +38,7 @@ class CommandExecutor(private val activity: Context, private val beforeMusic: ()
 
     suspend fun execute(cmd: Command): Outcome {
         EventLog.add("Comando: $cmd")
-        val locked = activity.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
+        val locked = activity.isLocked()
         if (blocksCallWhenLocked(cmd, app.settings.current.callsWhenLocked, locked)) {
             EventLog.add("Ligação recusada: tela bloqueada e opção \"Ligar com a tela bloqueada\" desligada")
             return Outcome.Say("Ligar com a tela bloqueada está desligado. Desbloqueie o celular para ligar.")
@@ -141,7 +141,7 @@ class CommandExecutor(private val activity: Context, private val beforeMusic: ()
         return when (route) {
             MediaHub.SearchRoute.SESSION -> Outcome.Say(null)
             MediaHub.SearchRoute.APP -> Outcome.Say(
-                if (activity.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true)
+                if (activity.isLocked())
                     "Abri o aplicativo de música. Desbloqueie o celular para ele tocar."
                 else null,
             )

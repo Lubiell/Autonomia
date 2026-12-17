@@ -1,5 +1,7 @@
 package app.centralv6.core
 
+import android.app.KeyguardManager
+import android.content.Context
 import android.os.Build
 
 /** Dados do aparelho que mudam o que o app pode expor. */
@@ -11,3 +13,6 @@ object Device {
      */
     val isEmulator: Boolean = Build.HARDWARE == "ranchu" || Build.HARDWARE == "goldfish"
 }
+
+/** Tela bloqueada (com ou sem senha). */
+fun Context.isLocked(): Boolean = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true

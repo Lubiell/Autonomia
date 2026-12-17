@@ -9,7 +9,7 @@ sealed interface Command {
     data object VolumeUp : Command
     data object VolumeDown : Command
     data object NowPlaying : Command
-    /** query == null: "tocar minha playlist" -> usa a playlist favorita configurada. */
+    /** query == null ("tocar minha playlist"): nenhuma salva retoma a música, uma toca direto, várias pergunta qual. */
     data class PlaySearch(val query: String?, val playlist: Boolean) : Command
     data class Call(val target: String) : Command
     data object Redial : Command

@@ -224,6 +224,11 @@ class MediaHub(private val context: Context) {
     /** Sem sessão visível: manda a tecla de mídia para o último player, como faria o capacete. */
     private fun key(code: Int) {
         if (keyBypass?.invoke(code) == true) return
+        dispatchKey(code)
+    }
+
+    /** Aperta e solta a tecla de mídia: o Android entrega ao app de música da vez. */
+    fun dispatchKey(code: Int) {
         val t = SystemClock.uptimeMillis()
         audio.dispatchMediaKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0))
         audio.dispatchMediaKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0))
