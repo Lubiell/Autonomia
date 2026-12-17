@@ -28,8 +28,10 @@ object ContactMatcher {
             .let { if (it.isNotEmpty()) return pick(it) }
 
         val all = favorites + contacts
+        // Nome salvo com artigo ("Meu Pai", "Minha Mãe") compara sem o artigo, como o falado.
+        fun base(c: Contact) = leading.replace(Text.normalize(c.name), "")
         // 2) Nome igual.
-        all.filter { Text.normalize(it.name) == stripped }.let { if (it.isNotEmpty()) return pick(it) }
+        all.filter { base(it) == stripped }.let { if (it.isNotEmpty()) return pick(it) }
 
         // 3) Todas as palavras faladas começam palavras do nome ("joao" -> "João Silva").
         //    Começo de palavra só com 3 letras ou mais: "ligar para a" não pode achar "Ana".
@@ -38,16 +40,24 @@ object ContactMatcher {
         fun fits(spokenWord: String, nameWord: String) =
             if (spokenWord.length >= MIN_PREFIX) nameWord.startsWith(spokenWord) else nameWord == spokenWord
         all.filter { c ->
-            val nameWords = Text.normalize(c.name).split(" ")
+            val nameWords = base(c).split(" ")
             words.all { w -> nameWords.any { fits(w, it) } } && nameWords.firstOrNull()?.let { fits(words.first(), it) } == true
         }.let { if (it.isNotEmpty()) return pick(it) }
 
         return MatchResult.None
     }
 
-    /** Mesmo número repetido (contato duplicado, favorito + agenda) conta como um só. */
+    /**
+     * Mesmo número repetido (contato duplicado, favorito + agenda) conta como um só.
+     * Vários números do mesmo nome (celular e trabalho) são a mesma pessoa: vale o primeiro,
+     * senão o assistente diria "Encontrei João e João" e repetir nunca resolveria.
+     */
     private fun pick(found: List<Contact>): MatchResult {
         val unique = found.distinctBy { it.number.filter(Char::isDigit).takeLast(8) }
-        return if (unique.size == 1) MatchResult.Single(unique.first()) else MatchResult.Ambiguous(unique.take(3))
+        return when {
+            unique.size == 1 -> MatchResult.Single(unique.first())
+            unique.distinctBy { Text.normalize(it.name) }.size == 1 -> MatchResult.Single(unique.first())
+            else -> MatchResult.Ambiguous(unique.distinctBy { Text.normalize(it.name) }.take(3))
+        }
     }
 }

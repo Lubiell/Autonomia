@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -74,6 +75,8 @@ class ButtonTestActivity : ComponentActivity() {
     }
 
     private fun begin() {
+        // Dois toques rápidos em "Começar" lançariam dois testes ao mesmo tempo.
+        if (job?.isActive == true) return
         results.clear()
         phase.value = Phase.RUNNING
         job = lifecycleScope.launch {
@@ -167,7 +170,7 @@ class ButtonTestActivity : ComponentActivity() {
     @Composable
     private fun Screen() {
         LazyColumn(
-            Modifier.fillMaxSize().background(Palette.bg).padding(20.dp),
+            Modifier.fillMaxSize().background(Palette.bg).safeDrawingPadding().padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item { Text("Teste dos botões", color = Palette.accent, fontSize = 30.sp, fontWeight = FontWeight.Bold) }

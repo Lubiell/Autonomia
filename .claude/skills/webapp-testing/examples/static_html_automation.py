@@ -1,5 +1,6 @@
 from playwright.sync_api import sync_playwright
 import os
+import tempfile
 
 # Example: Automating interaction with static HTML files using file:// URLs
 
@@ -14,7 +15,7 @@ with sync_playwright() as p:
     page.goto(file_url)
 
     # Take screenshot
-    page.screenshot(path='/mnt/user-data/outputs/static_page.png', full_page=True)
+    page.screenshot(path=os.path.join(tempfile.gettempdir(), 'static_page.png'), full_page=True)
 
     # Interact with elements
     page.click('text=Click Me')
@@ -26,7 +27,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(500)
 
     # Take final screenshot
-    page.screenshot(path='/mnt/user-data/outputs/after_submit.png', full_page=True)
+    page.screenshot(path=os.path.join(tempfile.gettempdir(), 'after_submit.png'), full_page=True)
 
     browser.close()
 

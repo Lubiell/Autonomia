@@ -31,7 +31,8 @@ test('site responsivo passa em todos os aparelhos e gera prints', () => {
 });
 
 test('site com problemas: rolagem lateral só no celular, erros em todos', () => {
-  const r = rodar(['exemplos/site-com-problemas.html', '--aparelhos=iphone,pc']);
+  // --rede=4g passa pelo ramo de rede limitada (CDP), que nenhum outro teste exercita.
+  const r = rodar(['exemplos/site-com-problemas.html', '--aparelhos=iphone,pc', '--rede=4g']);
   assert.strictEqual(r.codigo, 1, r.texto);
   const [iphone, pc] = r.relatorio.resultados;
   const tem = (a, trecho) => a.problemas.some((p) => p.includes(trecho));
@@ -40,6 +41,7 @@ test('site com problemas: rolagem lateral só no celular, erros em todos', () =>
   for (const a of [iphone, pc]) {
     assert.ok(tem(a, 'funcaoQueNaoExiste'), `${a.nome}: erro de JavaScript`);
     assert.ok(tem(a, 'imagem-que-nao-existe.png'), `${a.nome}: imagem quebrada`);
+    assert.ok(!tem(a, 'Failed to load resource'), `${a.nome}: imagem quebrada apontada duas vezes`);
   }
   assert.ok(iphone.avisos.some((a) => a.includes('difícil de tocar')), 'iphone: botão pequeno');
 });

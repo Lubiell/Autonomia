@@ -2,6 +2,17 @@
 
 O que mudou no Autonomia, por data. Para atualizar uma instalação, rode o instalador de novo (`install.sh` ou `install.ps1`). O motivo de cada adoção ou recusa está em `.claude/skills/discover-resources/decisoes.md`.
 
+## 2026-12-17
+Revisão do projeto inteiro (5 revisões em paralelo: scripts/CI, app Android, Python/JS, skills/agents e segurança). Correções:
+- Central V6: contato salvo com artigo ("Meu Pai", "Minha Mãe") passa a ser achado por voz; o mesmo nome com dois números (celular e trabalho) não fica mais "ambíguo" para sempre; sessão de instalação que falha é descartada; telas "Teste dos botões" e do assistente respeitam a barra de status no Android 15+; dois toques em "Começar" não rodam dois testes; bateria com escala 0 não divide por zero.
+- `disparo.py`: o rodapé "Responda SAIR" não some mais quando o texto tem a palavra "sair" (ex.: "a promoção vai sair hoje") ou o contato se chama Sair; `campanha.json` salvo com BOM (Bloco de Notas) funciona; JSON inválido ou ausente e CSV com campo a mais dão mensagem clara em vez de traceback; separador do CSV decidido pelo cabeçalho; `--intervalo nan-nan`/`inf` e `--limite-dia 0` são recusados.
+- `backup-drive.sh`: falha ao gerar ou enviar um repositório conta como falha e segue para os próximos (antes o `set -e` encerrava o backup de todos); nome de arquivo com `&` não estraga o `.sha256`.
+- Simulador de aparelhos: imagem quebrada não é contada duas vezes; link no meio de uma frase não gera aviso de botão pequeno (WCAG 2.2); aviso quando a página não pôde ser medida; teste cobre `--rede=4g`.
+- `webapp-testing/with_server.py`: servidor com muito log não trava mais (pipe nunca lido), encerra também os processos filhos (`npm run dev`) e desiste na hora se o servidor morre; exemplos gravam na pasta temporária em vez de `/mnt/user-data`.
+- Caminhos e links: `idea-refine` aponta para o script certo; `claude-md-improver` e `revise-claude-md` usam `CLAUDE.local.md`; links mortos em `accessibility` e `performance`; contagens do README (44 skills, 40 atalhos).
+- Skills redundantes removidas: `ponytail-help`, `ponytail-gain`, `ponytail-audit`, `interview-me` e `using-agent-skills` (motivo em `decisoes.md`). O instalador não apaga skill antiga: quem já instalou remove essas 5 pastas de `~/.claude/skills/` à mão.
+- CI: o instalador também roda no bash 3.2 do macOS; a conferência do `.bat` compara com as contagens do repositório e exige os hooks no `settings.json`.
+
 ## 2026-12-16
 - Regra nova no `CLAUDE.md`: todo programa ou app criado ganha repositório próprio no GitHub, na conta do Autonomia, e o backup no Drive é conferido depois do primeiro push; repositório privado sem `BACKUP_GH_TOKEN` recebe backup manual e aviso.
 

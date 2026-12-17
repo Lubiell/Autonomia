@@ -7,6 +7,9 @@
   "scripts": {
     "simular": "node simular.js"
   },
+  "engines": {
+    "node": ">=18"
+  },
   "dependencies": {
     "playwright": "1.63.0"
   }

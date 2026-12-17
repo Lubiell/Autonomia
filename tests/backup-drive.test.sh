@@ -16,7 +16,10 @@ set -e
 local_de() { printf '%s/%s' "$FAKE_DRIVE" "${1#*:}"; }
 case "$1" in
   cat) cat "$(local_de "$2")" ;;
-  copyto) mkdir -p "$(dirname "$(local_de "$3")")"; cp "$2" "$(local_de "$3")" ;;
+  copyto)
+    # FAKE_FALHA=<trecho>: o envio para um destino com esse trecho falha (Drive fora do ar, cota).
+    if [ -n "${FAKE_FALHA:-}" ] && [[ "$3" == *"$FAKE_FALHA"* ]]; then echo "rclone falso: falha simulada" >&2; exit 1; fi
+    mkdir -p "$(dirname "$(local_de "$3")")"; cp "$2" "$(local_de "$3")" ;;
   *) echo "rclone falso: comando $1 não suportado" >&2; exit 2 ;;
 esac
 EOF
@@ -88,7 +91,21 @@ if saida="$(BACKUP_RELEASES_TSV="repo	v2	x.apk	$tmp/nao-existe.apk" bash "$scrip
 else
   confere "arquivo de versão que não baixa conta como falha" "1 falhas" "$saida"
 fi
+# Nome de arquivo com & não pode estragar o .sha256 (era substituição do sed).
+export BACKUP_RELEASES_TSV="repo	v3	app&1.apk	$tmp/app.apk"
+bash "$script" >/dev/null
+grep -q '  app&1.apk$' "$pasta/versoes/v3/app&1.apk.sha256" && echo "ok: .sha256 com & no nome do arquivo" \
+  || { echo "FALHOU: .sha256 com & no nome"; falhas=$((falhas + 1)); }
 unset BACKUP_RELEASES_TSV
+
+# Envio que falha num repositório conta como falha e não impede os seguintes.
+if saida="$(FAKE_FALHA="quebra/" BACKUP_FORCE=1 BACKUP_REPOS_TSV="quebra	main	$origem
+segue	main	$origem" bash "$script" 2>&1)"; then
+  echo "FALHOU: envio com erro não falhou o backup"; falhas=$((falhas + 1))
+else
+  confere "envio com erro conta como falha" "1 falhas" "$saida"
+  confere "repositório seguinte é enviado mesmo assim" "segue: backup enviado" "$saida"
+fi
 
 [ "$falhas" -eq 0 ] && echo "backup-drive: todos os testes passaram"
 exit "$falhas"

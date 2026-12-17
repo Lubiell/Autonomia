@@ -33,7 +33,6 @@ class CallManager(private val context: Context, private val settings: Settings) 
     /** Android 9.0+ deixa um app comum encerrar/recusar; antes, só o botão do capacete. */
     val canEndCall get() = Build.VERSION.SDK_INT >= 28
 
-    /** Recusada por comando nosso: não anunciar como "chamada perdida". */
     /** Quando o usuário recusou pelo app (0 = nunca). Expira: ver [CallEndPolicy.rejectedRecently]. */
     @Volatile var rejectedAtMs = 0L
 

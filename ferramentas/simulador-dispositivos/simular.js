@@ -103,7 +103,10 @@ async function simularAparelho(navegador, id, url, op) {
   const avisos = [];
 
   pagina.on('console', (msg) => {
-    if (msg.type() === 'error') problemas.push(`Erro no console: ${msg.text()}`);
+    // "Failed to load resource" repete o que 'requestfailed'/'response' já apontam (e offline é esperado).
+    if (msg.type() === 'error' && !msg.text().startsWith('Failed to load resource')) {
+      problemas.push(`Erro no console: ${msg.text()}`);
+    }
   });
   pagina.on('pageerror', (erro) => problemas.push(`Erro de JavaScript: ${erro.message}`));
   pagina.on('requestfailed', (req) => {
@@ -149,14 +152,18 @@ async function simularAparelho(navegador, id, url, op) {
     const pequenos = [];
     for (const el of document.querySelectorAll('a, button, input, select, textarea, [role="button"]')) {
       const r = el.getBoundingClientRect();
-      const visivel = r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
-      if (visivel && (r.width < 24 || r.height < 24) && el.type !== 'hidden') {
+      const estilo = getComputedStyle(el);
+      const visivel = r.width > 0 && r.height > 0 && estilo.visibility !== 'hidden';
+      // WCAG 2.2 (2.5.8) isenta link no meio de uma frase.
+      const linkNoTexto = el.tagName === 'A' && estilo.display === 'inline' && el.closest('p, li, td, dd, figcaption, blockquote');
+      if (visivel && !linkNoTexto && (r.width < 24 || r.height < 24) && el.type !== 'hidden') {
         pequenos.push((el.innerText || el.getAttribute('aria-label') || el.tagName).trim().slice(0, 40));
       }
     }
     return { largura, larguraConteudo, temViewport: !!viewport, pequenos: pequenos.slice(0, 5), totalPequenos: pequenos.length };
   }).catch(() => null);
 
+  if (!medidas) avisos.push('Não deu para medir a página (largura, viewport, botões): ela mudou durante a espera?');
   if (medidas) {
     if (medidas.larguraConteudo > medidas.largura + 1) {
       problemas.push(`Conteúdo mais largo que a tela (${medidas.larguraConteudo}px numa tela de ${medidas.largura}px): aparece rolagem para o lado.`);
