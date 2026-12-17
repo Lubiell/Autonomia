@@ -15,7 +15,13 @@ mkdir -p "$OUT"
 fail() { echo "FALHOU: $*" >&2; adb logcat -d > "$OUT/logcat.txt" || true; exit 1; }
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; echo "tela salva: $OUT/$1.png"; }
 # pidof não existe em todo Android; "ps" sem -A só lista tudo até o Android 7.
-alive() { adb shell "pidof $PKG || ps -A 2>/dev/null | grep $PKG || ps | grep $PKG" >/dev/null 2>&1; }
+# O padrão "[a]pp..." não casa com a linha do próprio grep, que o ps também lista.
+alive() { local pat="[${PKG:0:1}]${PKG:1}"; adb shell "pidof $PKG || ps -A 2>/dev/null | grep '$pat' || ps | grep '$pat'" >/dev/null 2>&1; }
+# Quantas vezes o app registrou o texto $1 (texto exato, não expressão).
+nlog() { adb logcat -d -s CentralV6 | grep -cF "$1" || true; }
+espera_log() { # espera até 40 s o log $1 passar de $2 linhas
+  for _ in $(seq 1 40); do [ "$(nlog "$1")" -gt "$2" ] && return 0; sleep 1; done; return 1
+}
 SDK=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 echo "== Android API $SDK"
 
@@ -161,21 +167,25 @@ shot 05-assistente
 wait_assistant_closed || echo "aviso: o assistente ainda estava aberto depois de 45 s"
 
 echo "== liga o Modo viagem pela chave da tela"
-adb shell am start -W -n "$PKG/.ui.MainActivity" >/dev/null
-sleep 2
-# volta ao topo: um arrasto só não basta (o painel é comprido)
-for _ in 1 2 3 4 5; do adb shell input swipe 500 500 500 1900 400; done
-# A primeira chave da tela é a linha inteira do Modo viagem.
-# Toque durante a animação de rolagem só para a rolagem (visto no Android 16):
-# espera assentar e tenta de novo se o serviço não subir.
-services=""
-for _ in 1 2 3; do
-  sleep 3
-  tap_first 'checkable="true"'
-  sleep 4
-  services=$(adb shell dumpsys activity services "$PKG")
-  grep -q "RideService" <<<"$services" && break
-done
+# Abre o app, volta ao topo e toca a chave do Modo viagem; deixa em $services o estado do serviço.
+liga_modo_viagem() {
+  adb shell am start -W -n "$PKG/.ui.MainActivity" >/dev/null
+  sleep 2
+  # volta ao topo: um arrasto só não basta (o painel é comprido)
+  for _ in 1 2 3 4 5; do adb shell input swipe 500 500 500 1900 400; done
+  # A primeira chave da tela é a linha inteira do Modo viagem.
+  # Toque durante a animação de rolagem só para a rolagem (visto no Android 16):
+  # espera assentar e tenta de novo se o serviço não subir.
+  services=""
+  for _ in 1 2 3; do
+    sleep 3
+    tap_first 'checkable="true"'
+    sleep 4
+    services=$(adb shell dumpsys activity services "$PKG")
+    grep -q "RideService" <<<"$services" && break
+  done
+}
+liga_modo_viagem
 grep -q "RideService" <<<"$services" || fail "Modo viagem não iniciou o serviço"
 grep -q "isForeground=true" <<<"$services" || fail "serviço do Modo viagem não está em primeiro plano"
 shot 06-modo-viagem
@@ -225,23 +235,22 @@ if [ "$SDK" -ge 28 ]; then
   # Playlist com a tela bloqueada: "play list" separado e "aí" no fim têm que perguntar qual tocar
   # (antes virava busca e abria o app de música direto). A resposta vem da 2ª linha do arquivo.
   echo "== \"tocar play list aí\" com a tela bloqueada: pergunta qual playlist e entende a resposta"
-  conta() { adb logcat -d -s CentralV6 | grep -c "$1" || true; }
-  a1=$(conta "Comando: PlaySearch(query=null, playlist=true)"); a2=$(conta "Resposta ouvida: estrada")
+  a1=$(nlog "Comando: PlaySearch(query=null, playlist=true)"); a2=$(nlog "Resposta ouvida: estrada")
   app_sh "mkdir -p files && echo tocar play list ai > files/voice-test.txt && echo estrada >> files/voice-test.txt" \
     || fail "não consegui gravar as frases de teste"
   adb shell am start -a android.intent.action.VOICE_COMMAND -n "$PKG/.voice.VoiceCommandActivity" >/dev/null
   sleep 3
   wait_assistant_closed || fail "o assistente não terminou a escolha de playlist com a tela bloqueada"
-  [ "$(conta "Comando: PlaySearch(query=null, playlist=true)")" -gt "${a1:-0}" ] || fail "\"tocar play list aí\" não virou pedido de playlist sem nome"
-  [ "$(conta "Resposta ouvida: estrada")" -gt "${a2:-0}" ] || fail "o assistente não perguntou qual playlist (ou não ouviu a resposta)"
+  [ "$(nlog "Comando: PlaySearch(query=null, playlist=true)")" -gt "${a1:-0}" ] || fail "\"tocar play list aí\" não virou pedido de playlist sem nome"
+  [ "$(nlog "Resposta ouvida: estrada")" -gt "${a2:-0}" ] || fail "o assistente não perguntou qual playlist (ou não ouviu a resposta)"
   echo "ok: perguntou qual playlist e ouviu \"estrada\""
   echo "== \"toca a playlist samba pra mim\": usa a playlist salva \"Samba de Raiz\" (com link)"
-  a3=$(conta "salva \"Samba de Raiz\"")
+  a3=$(nlog "salva \"Samba de Raiz\"")
   app_sh "mkdir -p files && echo toca a playlist samba pra mim > files/voice-test.txt" || fail "não consegui gravar a frase de teste"
   adb shell am start -a android.intent.action.VOICE_COMMAND -n "$PKG/.voice.VoiceCommandActivity" >/dev/null
   sleep 3
   wait_assistant_closed || fail "o assistente não terminou \"toca a playlist samba\" com a tela bloqueada"
-  [ "$(conta "salva \"Samba de Raiz\"")" -gt "${a3:-0}" ] || fail "\"playlist samba\" não achou a playlist salva Samba de Raiz"
+  [ "$(nlog "salva \"Samba de Raiz\"")" -gt "${a3:-0}" ] || fail "\"playlist samba\" não achou a playlist salva Samba de Raiz"
   adb logcat -d -s CentralV6 | grep -E "Playlist pelo link|Busca de música|Não consegui abrir" | tail -2 || true
   echo "ok: \"samba\" → playlist salva \"Samba de Raiz\""
   services=$(adb shell dumpsys activity services "$PKG")
@@ -260,10 +269,6 @@ fi
 # Teste dos botões do capacete: no emulador as teclas vêm do adb (input keyevent), o mesmo caminho
 # que o Android usa para as teclas que o capacete manda pelo Bluetooth.
 echo "== teste dos botões do capacete"
-nlog() { adb logcat -d -s CentralV6 | grep -cF "$1" || true; }
-espera_log() { # espera até 40 s o log $1 passar de $2 linhas
-  for _ in $(seq 1 40); do [ "$(nlog "$1")" -gt "$2" ] && return 0; sleep 1; done; return 1
-}
 adb shell input keyevent KEYCODE_HOME
 sleep 1
 adb shell am start -n "$PKG/.buttons.ButtonTestActivity" >/dev/null
@@ -323,17 +328,7 @@ XML
   adb shell am force-stop "$PKG"
   app_sh "grep -q buttonMode shared_prefs/central_v6.xml" >/dev/null || fail "a chave das funções dos botões não ficou gravada"
   k0=$(nlog "Botões do capacete: ligados"); km=$(nlog "microfone liberado para a tela desligada")
-  adb shell am start -W -n "$PKG/.ui.MainActivity" >/dev/null
-  sleep 2
-  for _ in 1 2 3 4 5; do adb shell input swipe 500 500 500 1900 400; done
-  services=""
-  for _ in 1 2 3; do
-    sleep 3
-    tap_first 'checkable="true"'
-    sleep 4
-    services=$(adb shell dumpsys activity services "$PKG")
-    grep -q "RideService" <<<"$services" && break
-  done
+  liga_modo_viagem
   grep -q "isForeground=true" <<<"$services" || fail "o Modo viagem não ligou para o teste das funções dos botões"
   espera_log "Botões do capacete: ligados" "$k0" || { adb logcat -d -s CentralV6 | tail -8; fail "as funções dos botões não ligaram junto com o Modo viagem"; }
   if [ "$SDK" -ge 30 ]; then
