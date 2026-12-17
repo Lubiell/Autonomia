@@ -157,6 +157,10 @@ class CommandParserTest {
         assertEquals(Command.PlaySearch("roberto carlos", playlist = false), p("tocar as músicas do Roberto Carlos"))
         assertEquals(Command.PlaySearch("legiao urbana", playlist = false), p("toca a banda Legião Urbana no Spotify"))
         assertEquals(Command.PlaySearch("rock", playlist = false), p("toca rock"))
+        assertEquals(Command.PlaySearch("raul seixas", playlist = false), p("toca disco do Raul Seixas"))
+        // Sem artigo nem preposição, "banda"/"disco" fazem parte do nome.
+        assertEquals(Command.PlaySearch("disco voador", playlist = false), p("toca disco voador"))
+        assertEquals(Command.PlaySearch("banda mais bonita da cidade", playlist = false), p("toca banda mais bonita da cidade"))
     }
 
     @Test fun qualquerMusicaEProximaAnteriorFaladasDeOutroJeito() {

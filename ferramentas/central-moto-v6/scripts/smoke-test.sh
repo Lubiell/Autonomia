@@ -184,6 +184,7 @@ liga_modo_viagem() {
     services=$(adb shell dumpsys activity services "$PKG")
     grep -q "RideService" <<<"$services" && break
   done
+  return 0  # quem chama confere $services (com set -e, o grep falho do laço derrubaria o roteiro sem mensagem)
 }
 liga_modo_viagem
 grep -q "RideService" <<<"$services" || fail "Modo viagem não iniciou o serviço"

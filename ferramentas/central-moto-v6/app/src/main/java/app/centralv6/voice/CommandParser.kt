@@ -20,7 +20,12 @@ object CommandParser {
     // "toca uma playlist aí", "...pra mim", "...por favor": cortesia, não é nome de playlist nem de música.
     private val trailingFiller = Regex("(?: (?:por favor|pra mim|para mim|pra gente|ai|agora|pra tocar|para tocar))+$")
     // "toca a música Evidências", "toca as músicas do Roberto Carlos": o nome é o que vem depois.
-    private val searchLead = Regex("^(?:(?:a|o|as|os|uma|um) )?(?:musicas?|cancao|cancoes|album|disco|artista|banda|cantora?)(?: (?:de|do|da|dos|das))? ")
+    // "banda", "disco", "álbum"... só saem com artigo ou preposição: "toca disco voador" é nome de música.
+    private val searchLead = Regex(
+        "^(?:(?:(?:a|o|as|os|uma|um) )?(?:musicas?|cancao|cancoes)(?: (?:de|do|da|dos|das))?" +
+            "|(?:a|o|as|os|uma|um) (?:album|disco|artista|banda|cantora?)(?: (?:de|do|da|dos|das))?" +
+            "|(?:album|disco|artista|banda|cantora?) (?:de|do|da|dos|das)) ",
+    )
     // "liga o som", "ligar o rádio": coisas, não pessoas da agenda.
     private val notPeople = setOf("som", "o som", "musica", "a musica", "radio", "o radio", "a radio", "intercomunicador", "o intercomunicador")
 
