@@ -277,17 +277,19 @@ sleep 3
 grep -q "ResumedActivity.*ButtonTestActivity" <<<"$(adb shell dumpsys activity activities)" || fail "a tela de teste dos botões não abriu"
 # Volume no meio, para o Volume + ter para onde subir (comando muda de nome entre versões).
 adb shell cmd media_session volume --stream 3 --set 4 >/dev/null 2>&1 || adb shell media volume --stream 3 --set 4 >/dev/null 2>&1 || true
-b1=$(nlog "Teste dos botões: passo 1/27"); b2=$(nlog "Teste dos botões: passo 2/27")
-b3=$(nlog "Teste dos botões: passo 3/27"); b4=$(nlog "Teste dos botões: passo 4/27"); b5=$(nlog "Teste dos botões: passo 5/27")
+# Cada tecla só vai depois que o app termina de falar o passo ("esperando o aperto"): o que chega
+# durante a fala é descartado (aperto atrasado ou volume mudando com a troca de áudio).
+w1=$(nlog "esperando o aperto (passo 1/27)"); w2=$(nlog "esperando o aperto (passo 2/27)")
+w3=$(nlog "esperando o aperto (passo 3/27)"); w4=$(nlog "esperando o aperto (passo 4/27)"); b5=$(nlog "Teste dos botões: passo 5/27")
 bs=$(nlog "Teste dos botões: resultado salvo")
 tap_first 'text="Começar"'
-espera_log "Teste dos botões: passo 1/27" "$b1" || fail "o teste dos botões não começou"
+espera_log "esperando o aperto (passo 1/27)" "$w1" || fail "o teste dos botões não começou"
 adb shell input keyevent KEYCODE_MEDIA_PLAY_PAUSE
-espera_log "Teste dos botões: passo 2/27" "$b2" || fail "o passo 1 (B, toque curto) não terminou"
+espera_log "esperando o aperto (passo 2/27)" "$w2" || fail "o passo 1 (B, toque curto) não terminou"
 adb shell input keyevent KEYCODE_MEDIA_NEXT
-espera_log "Teste dos botões: passo 3/27" "$b3" || fail "o passo 2 (B, toque duplo) não terminou"
+espera_log "esperando o aperto (passo 3/27)" "$w3" || fail "o passo 2 (B, toque duplo) não terminou"
 adb shell am start -a android.intent.action.VOICE_COMMAND -n "$PKG/.voice.VoiceCommandActivity" >/dev/null
-espera_log "Teste dos botões: passo 4/27" "$b4" || fail "o passo 3 (B, segurar) não terminou"
+espera_log "esperando o aperto (passo 4/27)" "$w4" || fail "o passo 3 (B, segurar) não terminou"
 adb shell input keyevent KEYCODE_VOLUME_UP
 espera_log "Teste dos botões: passo 5/27" "$b5" || fail "o passo 4 (telefone, toque curto) não terminou"
 shot 08-teste-botoes
@@ -411,6 +413,17 @@ XML
   sleep 3
   shot 10-funcoes-dos-botoes
   grep -q "ResumedActivity.*ButtonConfigActivity" <<<"$(adb shell dumpsys activity activities)" || fail "a tela das funções dos botões não abriu"
+  # Com o teste feito, a lista é por botão: "B · toque curto", com o sinal que chega.
+  achou=""
+  for _ in 1 2 3 4; do
+    adb shell input swipe 500 1800 500 700 400
+    sleep 1
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1 || true
+    if grep -q 'text="B · toque curto"' "$OUT/ui.xml" && grep -q 'text="Chega: Tocar/pausar"' "$OUT/ui.xml"; then achou=1; break; fi
+  done
+  [ -n "$achou" ] || fail "a tela das funções não mostrou a lista por botão (B · toque curto)"
+  echo "ok: funções escolhidas por botão (B · toque curto → chega Tocar/pausar)"
+  shot 10a-funcoes-por-botao
   alive || fail "o app fechou na tela das funções dos botões"
   adb shell input keyevent KEYCODE_BACK
 else

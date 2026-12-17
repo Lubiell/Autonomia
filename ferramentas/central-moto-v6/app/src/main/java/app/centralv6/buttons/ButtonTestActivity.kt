@@ -53,6 +53,8 @@ class ButtonTestActivity : ComponentActivity() {
     private val phase = mutableStateOf(Phase.INTRO)
     private val index = mutableIntStateOf(0)
     private val live = mutableStateListOf<Signal>()
+    /** Quando chegou o 1º sinal do passo (0 = nenhum ainda): o Diagnóstico mostra o intervalo entre os sinais. */
+    private var firstSignalAt = 0L
     private val results = mutableStateListOf<StepResult>()
     private val saved = mutableStateListOf<StepResult>()
     private var skip = false
@@ -92,10 +94,10 @@ class ButtonTestActivity : ComponentActivity() {
             try {
                 // Funções dos botões ligadas no Modo viagem: dão licença durante o teste.
                 ButtonMode.current?.pauseForTest()
-                val c = ButtonCapture(this@ButtonTestActivity) { s -> live.add(s) }
+                val c = ButtonCapture(this@ButtonTestActivity) { s -> got(s) }
                 capture = c
                 c.start()
-                ButtonTestBus.onAssistant = { live.add(Signal.ASSISTANT) }
+                ButtonTestBus.onAssistant = { got(Signal.ASSISTANT) }
                 app.speaker.speakAndWait("Teste dos botões. Vou pedir cada botão do capacete. Depois de cada um, eu falo o que chegou ao celular.")
                 for (i in ButtonPlan.steps.indices) {
                     index.intValue = i
@@ -107,6 +109,14 @@ class ButtonTestActivity : ComponentActivity() {
                     if (ButtonPlan.steps[i].button.startsWith("Volume") && volumeAtLimit()) {
                         app.speaker.speakAndWait("O volume do celular está no limite. Deixe no meio para este passo contar.")
                     }
+                    // O que chegou enquanto eu falava não é deste passo: aperto atrasado do passo anterior,
+                    // ou o volume que muda quando o som troca entre o capacete e o celular.
+                    if (live.isNotEmpty()) {
+                        EventLog.add("Teste dos botões: ignorado (chegou durante a fala): ${ButtonPlan.describe(live.toList())}")
+                        live.clear()
+                    }
+                    firstSignalAt = 0L
+                    EventLog.add("Teste dos botões: esperando o aperto (passo ${i + 1}/${ButtonPlan.steps.size})")
                     waitPresses(app.calls)
                     if (skip && live.isEmpty()) {
                         app.speaker.speakAndWait("Pulei.")
@@ -155,6 +165,14 @@ class ButtonTestActivity : ComponentActivity() {
             if (firstAt == 0L && now - start >= 12_000) return
             delay(100)
         }
+    }
+
+    /** Sinal recebido no teste; o Diagnóstico mostra quanto tempo depois do 1º do passo ele chegou. */
+    private fun got(s: Signal) {
+        val now = SystemClock.elapsedRealtime()
+        if (firstSignalAt == 0L) firstSignalAt = now
+        EventLog.add("Teste dos botões: chegou ${s.label} (+${now - firstSignalAt} ms)")
+        live.add(s)
     }
 
     private fun volumeAtLimit(): Boolean {

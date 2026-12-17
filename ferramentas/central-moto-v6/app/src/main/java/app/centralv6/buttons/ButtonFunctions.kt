@@ -59,9 +59,15 @@ object ButtonFunctions {
     fun actionLabel(slot: ButtonSlot, action: ButtonAction): String =
         if (action == ButtonAction.DEFAULT) defaultLabel(slot) else action.label
 
-    /** Toque duplo só é esperado se tiver função própria (senão cada toque sai na hora). */
-    fun wantsDouble(map: Map<ButtonSlot, ButtonAction>): Boolean =
-        (map[ButtonSlot.TOGGLE_DOUBLE] ?: ButtonAction.DEFAULT) != ButtonAction.DEFAULT
+    /**
+     * Espera o 2º tocar/pausar (até [DOUBLE_TAP_MS]) se o toque duplo tem função própria, ou se o teste
+     * mostrou um botão que manda dois de uma vez ([doubleSeen]): senão um aperto rodaria a função duas vezes.
+     */
+    fun wantsDouble(map: Map<ButtonSlot, ButtonAction>, doubleSeen: Boolean = false): Boolean =
+        doubleSeen || (map[ButtonSlot.TOGGLE_DOUBLE] ?: ButtonAction.DEFAULT) != ButtonAction.DEFAULT
+
+    /** O mesmo sinal de novo dentro deste tempo, depois de rodar uma função, é o mesmo aperto (não roda de novo). */
+    const val REPEAT_MS = 1_200L
 
     /**
      * Comando do assistente que faz a função (null = não é comando: abrir o assistente, o normal ou nada).
@@ -85,11 +91,30 @@ object ButtonFunctions {
         ButtonAction.PLAY_PAUSE, ButtonAction.NEXT, ButtonAction.PREVIOUS, ButtonAction.VOLUME_UP, ButtonAction.VOLUME_DOWN,
     )
 
-    /** Quais botões/gestos do teste mandam esse sinal (para a tela dizer "chega por: …"). */
-    fun seenBy(results: List<StepResult>, slot: ButtonSlot): List<Step> = results.filter { r ->
-        if (slot == ButtonSlot.TOGGLE_DOUBLE) r.signals.count { slotFor(it) == ButtonSlot.TOGGLE } >= 2
-        else r.signals.any { slotFor(it) == slot }
-    }.map { it.step }
+    /**
+     * O sinal configurável que um botão/gesto do teste manda: o celular não sabe qual botão foi
+     * apertado, só o sinal. Dois ou mais tocar/pausar no mesmo aperto = [ButtonSlot.TOGGLE_DOUBLE].
+     * null = nada que o app consiga usar (não chega, ou é volume, que o Android trata antes).
+     */
+    fun slotForResult(signals: List<Signal>): ButtonSlot? {
+        if (signals.count { slotFor(it) == ButtonSlot.TOGGLE } >= 2) return ButtonSlot.TOGGLE_DOUBLE
+        return signals.firstNotNullOfOrNull { slotFor(it) }
+    }
+
+    /** Por que um botão/gesto do teste não dá para configurar (quando [slotForResult] é null). */
+    fun whyNotConfigurable(signals: List<Signal>): String = when {
+        signals.isEmpty() -> "Não chega ao celular: o capacete usa só para ele."
+        signals.all { it == Signal.VOLUME_UP || it == Signal.VOLUME_DOWN } -> "Muda o volume: o Android faz antes do app, não dá para trocar."
+        signals.all { it == Signal.REDIAL } -> "Liga para o último número: não dá para trocar."
+        else -> "O app não consegue usar este sinal."
+    }
+
+    /** Quais botões/gestos do teste mandam esse sinal (dividem a mesma função). */
+    fun seenBy(results: List<StepResult>, slot: ButtonSlot): List<Step> =
+        results.filter { slotForResult(it.signals) == slot }.map { it.step }
+
+    /** O teste viu algum aperto que manda dois tocar/pausar: os dois têm que virar um aperto só. */
+    fun doubleSeen(results: List<StepResult>): Boolean = results.any { slotForResult(it.signals) == ButtonSlot.TOGGLE_DOUBLE }
 
     /** Guarda só o que não é o normal: "TOGGLE=BATTERY;NEXT=ASSISTANT". */
     fun encode(map: Map<ButtonSlot, ButtonAction>): String =

@@ -80,7 +80,7 @@ class ButtonFunctionsTest {
             StepResult(fm, listOf(Signal.NEXT)),
             StepResult(Step("A", Gesture.TAP), emptyList()),
         )
-        assertEquals(listOf(tap, double), ButtonFunctions.seenBy(results, ButtonSlot.TOGGLE))
+        assertEquals(listOf(tap), ButtonFunctions.seenBy(results, ButtonSlot.TOGGLE))
         assertEquals(listOf(double), ButtonFunctions.seenBy(results, ButtonSlot.TOGGLE_DOUBLE))
         assertEquals(listOf(fm), ButtonFunctions.seenBy(results, ButtonSlot.NEXT))
         assertEquals(emptyList<Step>(), ButtonFunctions.seenBy(results, ButtonSlot.PREVIOUS))
@@ -90,5 +90,30 @@ class ButtonFunctionsTest {
         assertEquals("Normal: abre o assistente", ButtonFunctions.actionLabel(ButtonSlot.ASSISTANT, ButtonAction.DEFAULT))
         assertEquals("Normal: próxima música no app de música", ButtonFunctions.actionLabel(ButtonSlot.NEXT, ButtonAction.DEFAULT))
         assertEquals("Dizer a bateria do celular", ButtonFunctions.actionLabel(ButtonSlot.NEXT, ButtonAction.BATTERY))
+    }
+
+    @Test fun cadaBotaoDoTesteViraUmSinal() {
+        // O teste de verdade no V6 Plus Riders: B duplo manda um Pausar, B segurar manda dois.
+        assertEquals(ButtonSlot.TOGGLE, ButtonFunctions.slotForResult(listOf(Signal.PAUSE)))
+        assertEquals(ButtonSlot.TOGGLE_DOUBLE, ButtonFunctions.slotForResult(listOf(Signal.PAUSE, Signal.PAUSE)))
+        assertEquals(ButtonSlot.NEXT, ButtonFunctions.slotForResult(listOf(Signal.VOLUME_DOWN, Signal.NEXT)))
+        assertNull(ButtonFunctions.slotForResult(listOf(Signal.VOLUME_DOWN)))
+        assertNull(ButtonFunctions.slotForResult(emptyList()))
+        assertEquals("Não chega ao celular: o capacete usa só para ele.", ButtonFunctions.whyNotConfigurable(emptyList()))
+        assertEquals(
+            "Muda o volume: o Android faz antes do app, não dá para trocar.",
+            ButtonFunctions.whyNotConfigurable(listOf(Signal.VOLUME_DOWN)),
+        )
+    }
+
+    @Test fun botaoQueMandaDoisPausarEsperaOSegundo() {
+        val b = listOf(
+            StepResult(Step("B", Gesture.DOUBLE), listOf(Signal.PAUSE)),
+            StepResult(Step("B", Gesture.HOLD), listOf(Signal.PAUSE, Signal.PAUSE)),
+        )
+        assertTrue(ButtonFunctions.doubleSeen(b))
+        assertFalse(ButtonFunctions.doubleSeen(b.take(1)))
+        assertTrue(ButtonFunctions.wantsDouble(emptyMap(), doubleSeen = true))
+        assertFalse(ButtonFunctions.wantsDouble(emptyMap(), doubleSeen = false))
     }
 }
