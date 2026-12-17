@@ -385,9 +385,12 @@ XML
   echo "ok: $cond, tocar/pausar → bateria"
   sleep 4
   app_sh "mkdir -p files && echo desligar modo estrada > files/voice-test.txt" || fail "não consegui gravar a frase de teste"
-  k3=$(nlog "Assistente acionado (botão do capacete no Modo viagem, tela desligada)"); k4=$(nlog "Modo estrada por voz: desligado")
+  # Com a tela desligada o app acrescenta ", tela desligada" (no Android 12 o teste usa a tela ligada).
+  acionado="Assistente acionado (botão do capacete no Modo viagem"
+  [ -z "$tecla_tela_ligada" ] && acionado="Assistente acionado (botão do capacete no Modo viagem, tela desligada)"
+  k3=$(nlog "$acionado"); k4=$(nlog "Modo estrada por voz: desligado")
   tecla_midia next KEYCODE_MEDIA_NEXT
-  espera_log "Assistente acionado (botão do capacete no Modo viagem, tela desligada)" "$k3" \
+  espera_log "$acionado" "$k3" \
     || { adb logcat -d -s CentralV6 | tail -8; fail "próxima com a tela desligada não abriu o assistente"; }
   espera_log "Modo estrada por voz: desligado" "$k4" || { adb logcat -d -s CentralV6 | tail -8; fail "o assistente sem tela não executou o pedido"; }
   grep -q "ResumedActivity.*VoiceCommandActivity" <<<"$(adb shell dumpsys activity activities)" && fail "o assistente abriu tela (devia rodar sem tela)"
