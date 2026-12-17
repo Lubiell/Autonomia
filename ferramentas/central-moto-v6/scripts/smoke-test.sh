@@ -343,15 +343,21 @@ XML
   adb shell input keyevent KEYCODE_HOME
   adb shell input keyevent 223  # apaga a tela
   sleep 4
+  # A tecla vai pelo serviço de mídia do Android, o mesmo caminho das teclas do capacete pelo Bluetooth
+  # (com a tela desligada, o Android 16 descarta a tecla injetada como se fosse do teclado).
+  tecla_midia() {
+    adb shell cmd media_session dispatch "$1" >/dev/null 2>&1 || adb shell media dispatch "$1" >/dev/null 2>&1 \
+      || adb shell input keyevent "$2"
+  }
   k1=$(nlog "Botão do capacete: Tocar/pausar → Dizer a bateria do celular"); k2=$(nlog "Comando: Battery")
-  adb shell input keyevent KEYCODE_MEDIA_PLAY_PAUSE
+  tecla_midia play-pause KEYCODE_MEDIA_PLAY_PAUSE
   espera_log "Botão do capacete: Tocar/pausar → Dizer a bateria do celular" "$k1" || { adb logcat -d -s CentralV6 | tail -8; fail "tocar/pausar com a tela desligada não chegou às funções dos botões"; }
   espera_log "Comando: Battery" "$k2" || fail "tocar/pausar não disse a bateria"
   echo "ok: tela desligada, tocar/pausar → bateria"
   sleep 4
   app_sh "mkdir -p files && echo desligar modo estrada > files/voice-test.txt" || fail "não consegui gravar a frase de teste"
   k3=$(nlog "Assistente acionado (botão do capacete no Modo viagem, tela desligada)"); k4=$(nlog "Modo estrada por voz: desligado")
-  adb shell input keyevent KEYCODE_MEDIA_NEXT
+  tecla_midia next KEYCODE_MEDIA_NEXT
   espera_log "Assistente acionado (botão do capacete no Modo viagem, tela desligada)" "$k3" \
     || { adb logcat -d -s CentralV6 | tail -8; fail "próxima com a tela desligada não abriu o assistente"; }
   espera_log "Modo estrada por voz: desligado" "$k4" || { adb logcat -d -s CentralV6 | tail -8; fail "o assistente sem tela não executou o pedido"; }
