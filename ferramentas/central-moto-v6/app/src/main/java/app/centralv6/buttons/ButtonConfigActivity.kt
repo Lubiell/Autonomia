@@ -67,6 +67,8 @@ class ButtonConfigActivity : ComponentActivity() {
         // Volta do teste dos botões ou da tela de acesso a notificações: relê.
         tested.value = ButtonTestActivity.load(this)
         notifAccess.value = Permissions.notificationAccess(this)
+        // Acesso liberado agora, com o Modo viagem já ligado: as funções ligam sem precisar desligar a chave.
+        if (notifAccess.value) RideService.retryButtons()
     }
 
     @Composable
@@ -181,6 +183,9 @@ class ButtonConfigActivity : ComponentActivity() {
                 return@Column
             }
             Text("Chega: ${ButtonPlan.describe(r.signals)}", color = Palette.ok, fontSize = 15.sp)
+            ButtonPlan.intercomNote(r.step.button)?.let {
+                Text("$it Se escolher uma função, ela pode rodar toda vez que o intercom conectar ou desconectar.", color = Palette.bad, fontSize = 15.sp)
+            }
             if (sharing.isNotEmpty()) {
                 Text(
                     "Mesmo sinal de: " + sharing.joinToString("; ") { "${it.button} · ${it.gesture.label}" } + ". A função vale para todos.",

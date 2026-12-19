@@ -33,6 +33,9 @@ class ButtonCapture(private val context: Context, private val onSignal: (Signal)
             val now = i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1)
             val before = i.getIntExtra("android.media.EXTRA_PREV_VOLUME_STREAM_VALUE", -1)
             if (now < 0 || before < 0 || now == before) return
+            // No Diagnóstico: de quanto para quanto, e de qual som (separa o botão − do intercom mexendo no volume).
+            val name = when (type) { AudioManager.STREAM_MUSIC -> "música"; STREAM_BLUETOOTH_SCO -> "Bluetooth de voz"; else -> "ligação" }
+            EventLog.add("Teste dos botões: volume mudou ($name: $before → $now)")
             onSignal(if (now > before) Signal.VOLUME_UP else Signal.VOLUME_DOWN)
         }
     }

@@ -2,6 +2,8 @@ package app.centralv6.buttons
 
 import android.view.KeyEvent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ButtonPlanTest {
@@ -61,5 +63,12 @@ class ButtonPlanTest {
         // Tabela vazia: fica só o que foi testado, na ordem dos passos.
         val dois = listOf(StepResult(Step("D", Gesture.TAP), emptyList()), StepResult(Step("Telefone", Gesture.HOLD), listOf(Signal.ASSISTANT)))
         assertEquals(listOf(dois[1], dois[0]), ButtonPlan.merge(emptyList(), dois))
+    }
+
+    @Test fun botoesDoIntercomunicadorTemAviso() {
+        listOf("B", "C", "D", "E").forEach { assertTrue(it, ButtonPlan.isIntercom(it)) }
+        listOf("Telefone", "Volume −", "Meio", "Volume +", "Moto").forEach { assertFalse(it, ButtonPlan.isIntercom(it)) }
+        assertEquals(null, ButtonPlan.intercomNote("Meio"))
+        assertTrue(ButtonPlan.intercomNote("B")!!.startsWith("B é botão do intercomunicador"))
     }
 }
