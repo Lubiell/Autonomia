@@ -31,6 +31,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.map
@@ -107,11 +108,17 @@ class RideService : Service() {
         }
         // Funções dos botões: liga e desliga junto com a chave da tela, sem reiniciar o Modo viagem.
         scope.launch {
-            var first = true
-            central.settings.values.map { it.buttonMode }.distinctUntilChanged().collect { on ->
+            var last: Boolean? = null
+            // retry: o acesso a notificações foi liberado depois (sem ele as funções não ligam).
+            central.settings.values.map { it.buttonMode }.distinctUntilChanged().combine(retry) { on, _ -> on }.collect { on ->
+                if (on == last) {
+                    // Mesma chave: só tenta de novo se não ligou da outra vez.
+                    if (on && buttons == null) buttons = ButtonMode(this@RideService, scope) { micReady }.takeIf { it.start() }
+                    return@collect
+                }
                 // A chave mudou com o app aberto: dá para pedir (ou devolver) o tipo "microfone" agora.
-                if (!first) goForeground()
-                first = false
+                if (last != null) goForeground()
+                last = on
                 buttons?.stop()
                 buttons = if (on) ButtonMode(this@RideService, scope) { micReady }.takeIf { it.start() } else null
             }
@@ -190,6 +197,10 @@ class RideService : Service() {
         private const val ACTION_STOP = "app.centralv6.STOP"
         private val _running = MutableStateFlow(false)
         val running: StateFlow<Boolean> = _running
+        private val retry = MutableStateFlow(0)
+
+        /** Tenta ligar de novo as funções dos botões que não ligaram (ex.: acesso a notificações liberado agora). */
+        fun retryButtons() { retry.value++ }
 
         fun start(context: Context) = ContextCompat.startForegroundService(context, Intent(context, RideService::class.java))
         fun stop(context: Context) = context.stopService(Intent(context, RideService::class.java))

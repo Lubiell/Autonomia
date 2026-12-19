@@ -43,6 +43,19 @@ object ButtonPlan {
 
     val steps: List<Step> = buttons.flatMap { b -> Gesture.entries.map { Step(b, it) } }
 
+    /** B, C, D e E são do intercomunicador (parear e conectar com outro capacete), não de música. */
+    private val intercomButtons = setOf("B", "C", "D", "E")
+
+    fun isIntercom(button: String) = button in intercomButtons
+
+    /**
+     * O que chega por um botão do intercomunicador não é tecla: é o intercom mexendo no som do celular
+     * (baixa o volume, pausa a música) ao conectar ou desconectar. null = não é desses botões.
+     */
+    fun intercomNote(button: String): String? = if (!isIntercom(button)) null else
+        "$button é botão do intercomunicador (conecta com o capacete $button). O que chega é o intercom mexendo no som " +
+            "do celular, não um botão de música."
+
     private val spokenButton = mapOf(
         "Volume +" to "volume mais", "Volume −" to "volume menos", "Telefone" to "telefone",
         "Meio" to "do meio, entre o menos e o mais", "Moto" to "da moto",

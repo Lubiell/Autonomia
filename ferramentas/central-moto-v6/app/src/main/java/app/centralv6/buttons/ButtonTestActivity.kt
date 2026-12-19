@@ -239,6 +239,9 @@ class ButtonTestActivity : ComponentActivity() {
                     Column(Modifier.fillMaxWidth().background(Palette.cardHigh, RoundedCornerShape(12.dp)).padding(12.dp)) {
                         Text("${r.step.button} · ${r.step.gesture.label}", color = Palette.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         Text(ButtonPlan.describe(r.signals), color = if (r.signals.isEmpty()) Palette.muted else Palette.ok, fontSize = 18.sp)
+                        if (r.signals.isNotEmpty()) ButtonPlan.intercomNote(r.step.button)?.let {
+                            Text(it, color = Palette.muted, fontSize = 15.sp)
+                        }
                     }
                 }
             }

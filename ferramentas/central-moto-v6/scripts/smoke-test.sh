@@ -301,6 +301,8 @@ for esperado in "B, toque curto → Tocar/pausar" "B, toque duplo → Próxima m
   grep -qF "$esperado" <<<"$logs" || { grep -F "Teste dos botões" <<<"$logs" | tail -12; fail "teste dos botões: faltou \"$esperado\""; }
   echo "ok: $esperado"
 done
+grep -qF "Teste dos botões: volume mudou (música:" <<<"$logs" || fail "o Diagnóstico não mostrou de quanto para quanto o volume mudou"
+echo "ok: o Diagnóstico mostra a mudança de volume"
 app_sh "grep -q ASSISTANT shared_prefs/button_map.xml" >/dev/null || fail "a tabela dos botões não ficou guardada no app"
 shot 09-teste-botoes-resultado
 alive || fail "o app fechou no teste dos botões"
