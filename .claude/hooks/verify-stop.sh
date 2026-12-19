@@ -92,8 +92,14 @@ if [ "$(cat "$ok_file" 2>/dev/null)" != "$cmd" ]; then
 fi
 
 out="$(mktemp 2>/dev/null)" || exit 0
-bash -c "$cmd" >"$out" 2>&1 </dev/null
+# Limite abaixo dos 300 s do hook: passando disso o Claude Code mataria o hook sem registrar nada.
+if command -v timeout >/dev/null 2>&1; then
+  timeout 280 bash -c "$cmd" >"$out" 2>&1 </dev/null
+else
+  bash -c "$cmd" >"$out" 2>&1 </dev/null
+fi
 code=$?
+[ "$code" = 124 ] && echo "(a verificação passou de 280 s e foi interrompida)" >>"$out"
 if [ "$code" = 0 ]; then
   save "$fp" "$head" ""; rm -f "$out"; exit 0
 fi

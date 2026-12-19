@@ -36,25 +36,63 @@ block() {
   exit 2
 }
 
+# Heredoc com delimitador entre aspas (<<'EOF') que só vira texto sai da análise (mensagem de
+# commit, corpo de PR): cat no início do segmento, git commit -F -, ou "$(cat ...)" entre aspas
+# como valor de git commit -m ou gh pr/issue --body. $(cat, <(cat ou crase em qualquer outro lugar
+# executariam o corpo, e por isso ficam. E só quando nada no comando executa código lido de texto
+# (sh, bash, eval, source, ., python, node...), senão o texto viraria comando.
+dcmd="$cmd"
+# Sem awk (ou com falha dele), fica o comando inteiro: nunca analisar um texto vazio no lugar.
+case "$cmd" in
+  *"<<"*)
+    command -v awk >/dev/null 2>&1 || stripped=""
+    command -v awk >/dev/null 2>&1 && stripped="$(printf '%s\n' "$cmd" | awk '
+      skip { if ($0 == delim || $0 ~ ("^\t+" delim "$")) { skip = 0; print } ; next }
+      {
+        print
+        if (match($0, /<<-?[ \t]*["\047][A-Za-z_][A-Za-z0-9_]*["\047][ \t]*$/)) {
+          pre = substr($0, 1, RSTART - 1)
+          d = substr($0, RSTART); gsub(/^<<-?[ \t]*["\047]|["\047][ \t]*$/, "", d)
+          if (pre ~ /(^|[;&|][ \t]*)cat[ \t]*$/ ||
+              pre ~ /(^|[;&|][ \t]*)git[ \t][^|;&()`]*commit[ \t][^|;&()`]*-F[ \t]*-[ \t]*$/ ||
+              pre ~ /(^|[;&|][ \t]*)git[ \t][^|;&()`]*commit[ \t][^|;&()`]*(-m|--message)[ \t=]*"\$\(cat[ \t]*$/ ||
+              pre ~ /(^|[;&|][ \t]*)gh[ \t]+(pr|issue)[ \t][^|;&()`]*(-b|--body)[ \t=]*"\$\(cat[ \t]*$/) {
+            delim = d; skip = 1
+          }
+        }
+      }')"
+    if [ -n "$stripped" ] && ! printf '%s' "$stripped" | grep -Eiq '(^|[^a-z0-9_.-])(sh|bash|zsh|dash|ksh|eval|exec|source|python[0-9.]*|node|perl|ruby|php|lua|tclsh|pwsh|powershell|busybox|g?awk|make|xargs|iex|invoke-expression)([^a-z0-9_-]|$)|(^|[;&|{(][[:space:]]*)\.[[:space:]]'; then
+      dcmd="$stripped"
+    fi
+    ;;
+esac
+
 # Texto de mensagem de commit (-m "...", --message '...') é dado, não comando: sai da análise
 # estrutural abaixo. Aspas duplas com $ ou crase ficam, porque o shell executaria o $(...) ali dentro.
-# Os checks de curl | sh e de SQL continuam olhando o comando inteiro.
-scmd="$cmd"
+# Os checks de curl | sh e de SQL continuam olhando o comando inteiro (menos o heredoc de texto).
+scmd="$dcmd"
 for _ in 1 2 3; do
   scmd="$(printf '%s' "$scmd" | sed -E "s/(commit[^;&|]*[[:space:]](-[a-zA-Z]*m|--message)[= ]?[[:space:]]*)(\"[^\"\$\`;&|]*\"|'[^';&|]*')/\\1MSG/")"
 done
 
 # Baixar e executar direto (curl ... | sh).
-dl='(curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)'
-if printf '%s' "$cmd" | grep -Eiq "${dl}[^|]*\\|[[:space:]]*(sudo([[:space:]]+-[^[:space:]]+)*[[:space:]]+)?(ba|z|da|k)?sh([[:space:]]|\$)|${dl}[^|]*\\|[[:space:]]*(iex|invoke-expression)|(ba|z|da|k)?sh[[:space:]]+(-c[[:space:]]+)?[\"']?(\\\$\\(|<\\()[[:space:]]*${dl}"; then
+dl='(curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod|base64[[:space:]]+(-d|-D|--decode))'
+# Depois do pipe: sudo/env opcionais e caminho opcional (/bin/bash); pipes intermediários (| tee f | sh) contam.
+pre='(sudo([[:space:]]+-[^[:space:]]+)*[[:space:]]+)?(env([[:space:]]+(-[^[:space:]]+|[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*))*[[:space:]]+)?([^[:space:]|;&]*/)?'
+# Interpretador sem script (ou com "-") executa o que chega pela entrada; "python3 -c ..." não.
+interp='(python[0-9.]*|perl|ruby|node)([[:space:]]+-)?[[:space:]]*($|[;&|)])'
+if printf '%s' "$dcmd" | grep -Eiq "${dl}[^;&]*\\|[[:space:]]*${pre}((ba|z|da|k)?sh([[:space:]]|\$)|${interp})|${dl}[^;&]*\\|[[:space:]]*(iex|invoke-expression)|(ba|z|da|k)?sh[[:space:]]+(-c[[:space:]]+)?[\"']?(\\\$\\(|<\\()[[:space:]]*${dl}"; then
   block "download executado direto no shell (curl | sh)"
 fi
 
 # Exclusão irreversível de recurso na nuvem: Worker, banco D1, KV, R2, Firestore, função, repositório.
 # Aceita versão no binário (wrangler@3) e opções antes do subcomando (--config x, -R dono/repo).
 bo='(@[^[:space:]]*)?([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+'
-if printf '%s' "$scmd" | tr '[:upper:]' '[:lower:]' | grep -Eq "(^|[^a-z0-9_-])(wrangler${bo}(delete|d1[[:space:]]+delete|kv[[:space:]:]+namespace[[:space:]]+delete|r2[[:space:]]+bucket[[:space:]]+delete|pages[[:space:]]+project[[:space:]]+delete|queues[[:space:]]+delete|vectorize[[:space:]]+delete)|firebase(-tools)?${bo}(firestore:delete|database:remove|functions:delete|hosting:disable)|gh${bo}repo[[:space:]]+delete)([^a-z0-9_-]|\$)"; then
-  block "exclusão irreversível de recurso na nuvem (wrangler/firebase/gh delete)"
+if printf '%s' "$scmd" | tr '[:upper:]' '[:lower:]' | grep -Eq "(^|[^a-z0-9_-])(wrangler${bo}(delete|d1[[:space:]]+delete|kv[[:space:]:]+namespace[[:space:]]+delete|r2[[:space:]]+bucket[[:space:]]+delete|pages[[:space:]]+project[[:space:]]+delete|queues[[:space:]]+delete|vectorize[[:space:]]+delete)|firebase(-tools)?${bo}(firestore:delete|database:remove|functions:delete|hosting:disable)|gh${bo}(repo|release)[[:space:]]+delete|terraform${bo}destroy)([^a-z0-9_-]|\$)"; then
+  block "exclusão irreversível de recurso na nuvem (wrangler/firebase/gh/terraform)"
+fi
+if printf '%s' "$scmd" | tr '[:upper:]' '[:lower:]' | grep -Eq "(^|[^a-z0-9_-])gh${bo}api([[:space:]][^;&|]*)?[[:space:]](-x|--method)(=|[[:space:]]*)delete([^a-z0-9_-]|\$)"; then
+  block "exclusão pela API do GitHub (gh api -X DELETE)"
 fi
 
 # Aprovar o comando de verificação do repositório (hook verify-stop.sh) é decisão do usuário, no terminal dele.
@@ -70,14 +108,15 @@ scan_secrets() {
   cwd="$(extract cwd)"
   # Sem conseguir entrar na pasta não dá para saber o que vai no commit: não bloqueia por palpite.
   if [ -n "$cwd" ]; then cd "$cwd" 2>/dev/null || return 0; fi
-  if [ -n "$commit_dir" ]; then cd "$commit_dir" 2>/dev/null || return 0; fi
+  # "cd -" ou pasta que não existe: examina a pasta atual em vez de pular o exame.
+  if [ -n "$commit_dir" ]; then cd "$commit_dir" 2>/dev/null || true; fi
   command -v git >/dev/null 2>&1 && git rev-parse --git-dir >/dev/null 2>&1 || return 0
   if [ "$commit_all" = 1 ] || [ "$add_any" = 1 ]; then
     git rev-parse --verify -q HEAD >/dev/null && range=HEAD
   fi
   [ "$add_any" = 1 ] && untracked="$(git ls-files -o --exclude-standard 2>/dev/null)"
   bad="$({ git diff $range --name-only --diff-filter=ACMR 2>/dev/null; printf '%s\n' "$untracked"; } |
-    grep -Ei '(^|/)(\.env(\.[^/]*)?|\.dev\.vars|id_(rsa|dsa|ecdsa|ed25519)|[^/]*\.(pem|key|p12|pfx)|credentials\.json|service[-_]?account[^/]*\.json)$' |
+    grep -Ei '(^|/)(\.env(\.[^/]*)?|\.dev\.vars|id_(rsa|dsa|ecdsa|ed25519)|[^/]*\.(pem|key|p12|pfx|jks|keystore)|credentials\.json|service[-_]?account[^/]*\.json)$' |
     grep -Eiv '\.(example|sample|template|dist)$' | head -3 | tr '\n' ' ')"
   [ -n "$bad" ] && block "arquivo sensível no commit: $bad"
   if {
@@ -92,7 +131,7 @@ scan_secrets() {
 }
 
 # DELETE/UPDATE sem WHERE, DROP e TRUNCATE, quando o comando chama um cliente de banco.
-if printf '%s' "$cmd" | grep -Eiq '(^|[^a-z0-9_])(sqlite3|psql|mysql|mariadb|wrangler|turso|duckdb|sqlcmd|clickhouse-client)([^a-z0-9_]|$)'; then
+if printf '%s' "$dcmd" | grep -Eiq '(^|[^a-z0-9_])(sqlite3|psql|mysql|mariadb|wrangler|turso|duckdb|sqlcmd|clickhouse-client)([^a-z0-9_]|$)'; then
   while IFS= read -r st; do
     if printf '%s' "$st" | grep -Eq '(^|[^a-z0-9_])(delete[[:space:]]+from|update[[:space:]]+[^[:space:]]+[[:space:]]+set)([^a-z0-9_]|$)' &&
       ! printf '%s' "$st" | grep -Eq '(^|[^a-z0-9_])where([^a-z0-9_]|$)'; then
@@ -101,12 +140,40 @@ if printf '%s' "$cmd" | grep -Eiq '(^|[^a-z0-9_])(sqlite3|psql|mysql|mariadb|wra
     if printf '%s' "$st" | grep -Eq '(^|[^a-z0-9_])(drop[[:space:]]+(table|database|schema)|truncate)([^a-z0-9_]|$)'; then
       block "DROP TABLE/DATABASE ou TRUNCATE (apaga dados sem volta)"
     fi
-  done <<<"$(printf '%s\n' "$cmd" | tr '\n' ' ' | sed 's/\\n/ /g' | tr ';&|' '\n\n\n' | tr '[:upper:]' '[:lower:]')"
+  done <<<"$(printf '%s\n' "$dcmd" | tr '\n' ' ' | sed 's/\\n/ /g' | tr ';&|' '\n\n\n' | tr '[:upper:]' '[:lower:]')"
 fi
 
 # Escrita pelo shell em .claude/settings* ou .claude/hooks (Edit/Write já são protegidos pelo Claude Code).
 # Aqui "$" não separa trechos, para "$HOME/.claude/settings.json" ficar junto do ">" ou do comando.
+# Depois de "cd .claude/hooks" qualquer escrita conta; depois de "cd .claude", a que cita settings ou hooks.
+cfgdir=""
+wr='(^|[[:space:]])>>?[[:space:]]*[^[:space:]/&]|(^|[[:space:]/])(sed|perl)([[:space:]].*)?[[:space:]](-[a-z]*i|--in-place)|(^|[[:space:]/])(tee|rm|mv|ln|truncate|chmod|dd|set-content|add-content|out-file|new-item|remove-item|move-item)([[:space:]]|$)'
 while IFS= read -r seg; do
+  read -ra w <<<"$seg"
+  if [ "${w[0]}" = cd ] || [ "${w[0]}" = pushd ] || [ "${w[0]}" = set-location ]; then
+    case "${w[1]%/}" in
+      *.claude/hooks) cfgdir=hooks ;;
+      *.claude) cfgdir=claude ;;
+      *) cfgdir="" ;;
+    esac
+    continue
+  fi
+  if [ -n "$cfgdir" ]; then
+    if printf '%s' "$seg" | grep -Eq "$wr"; then
+      if [ "$cfgdir" = hooks ] || printf '%s' "$seg" | grep -Eq 'settings|hooks'; then
+        block "escrita pelo shell na configuração do Claude Code (dentro de .claude)"
+      fi
+    fi
+    # Cópia: conta o destino (último argumento).
+    case " ${w[0]##*/} " in
+      " cp " | " install " | " copy-item ")
+        dst="${w[${#w[@]} - 1]}"
+        if [ "$cfgdir" = hooks ] || printf '%s' "$dst" | grep -Eq 'settings|hooks'; then
+          block "escrita pelo shell na configuração do Claude Code (dentro de .claude)"
+        fi
+        ;;
+    esac
+  fi
   case "$seg" in
     *.claude/settings* | *.claude/hooks* | *.claudesettings* | *.claudehooks*) ;;
     *) continue ;;
@@ -152,6 +219,8 @@ if [ "$readonly_mode" = 1 ]; then
       esac
     done
     [ "$i" -ge "$n" ] && continue
+    # "command -v rm" só pergunta onde o comando está.
+    [ "$i" -gt 0 ] && [ "${w[i - 1]}" = -v ] && [ "${w[0]}" = command ] && continue
     c="${w[i]##*/}"
     rest=("${w[@]:i+1}")
     for t in "${rest[@]}"; do case "$t" in --output*) ro "$c $t" ;; esac; done
@@ -194,10 +263,13 @@ if [ "$readonly_mode" = 1 ]; then
           remote) case "${args[0]}" in "" | -v | --verbose | show | get-url) ;; *) ro "git remote ${args[0]}" ;; esac ;;
           config) case "${args[*]}" in *--get* | *--list* | *-l*) ;; *) ro "git config" ;; esac ;;
           branch | tag)
+            listing=0
             for t in "${args[@]}"; do
               case "$t" in
-                -a | -r | -v | -vv | --all | --remotes | --list | -l | --show-current | --contains* | --merged* | --no-merged* | --sort*) ;;
-                *) ro "git $sub $t" ;;
+                --list | -l) listing=1 ;;
+                -a | -r | -v | -vv | --all | --remotes | --show-current | --contains* | --merged* | --no-merged* | --sort*) ;;
+                -*) ro "git $sub $t" ;;
+                *) [ "$listing" = 1 ] || ro "git $sub $t" ;;  # depois de --list, é o padrão a listar
               esac
             done
             ;;
@@ -246,6 +318,15 @@ while IFS= read -r seg && IFS= read -r oseg <&3; do
         done
         [ "$rec" = 1 ] && [ "$force" = 1 ] && block "rm recursivo forçado"
         ;;
+      mkfs | mkfs.*) block "mkfs (formata um disco)" ;;
+      dd)
+        for ((j = i + 1; j < n; j++)); do
+          case "${w[j]}" in
+            of=/dev/null | of=/dev/zero | of=/dev/stdout | of=/dev/stderr) ;;
+            of=/dev/*) block "dd gravando direto num dispositivo (${w[j]})" ;;
+          esac
+        done
+        ;;
       remove-item | ri | del | erase | rd | rmdir)
         for ((j = i + 1; j < n; j++)); do
           t="${w[j]}"
@@ -281,14 +362,42 @@ while IFS= read -r seg && IFS= read -r oseg <&3; do
               case "$t" in
                 --force) block "git push forçado" ;;
                 --no-veri*) block "git push --no-verify (pula os hooks do Git)" ;;
+                --delete | --mirror | --prune) block "git push $t (apaga branch ou tag no remoto)" ;;
                 --*) ;;
                 -*f*) block "git push forçado" ;;
+                -*d*) block "git push -d (apaga branch ou tag no remoto)" ;;
                 +*) block "git push forçado (refspec com +)" ;;
+                :*) block "git push $t (refspec vazia apaga a branch no remoto)" ;;
               esac
             done
             ;;
           add)
             add_any=1
+            ;;
+          config)
+            # Apontar core.hooksPath para um diretório do projeto (.githooks) é legítimo; para o nada, não.
+            # --unset desfaz, não desliga; --get/--list só leem.
+            case " ${rest[*]} " in *" --unset"* | *" --get"* | *" --list "* | *" -l "*) rest=() ;; esac
+            for ((k = 0; k < ${#rest[@]}; k++)); do
+              case "${rest[k]}" in
+                core.hookspath)
+                  if ((k + 1 >= ${#rest[@]})); then  # sem valor: só lê, menos com "" (o vazio some das palavras)
+                    printf '%s' "$cmd" | grep -Eiq "core\.hookspath[[:space:]]+(\"\"|'')" &&
+                      block "git config core.hooksPath vazio (desliga os hooks do Git)"
+                    continue
+                  fi
+                  case "${rest[k + 1]}" in "" | /dev/null | nul) block "git config core.hooksPath vazio (desliga os hooks do Git)" ;; esac ;;
+                core.hookspath=*) case "${rest[k]#*=}" in "" | /dev/null | nul) block "git config core.hooksPath vazio (desliga os hooks do Git)" ;; esac ;;
+              esac
+            done
+            ;;
+          clone)
+            # -c/--config no clone vale já no clone: core.sshCommand ou core.fsmonitor executam comando.
+            for t in "${rest[@]}"; do
+              case "$t" in
+                -c | --config | --config=* | -u | --upload-pack* | --template*) block "git clone com configuração ou programa externo ($t)" ;;
+              esac
+            done
             ;;
           commit)
             commit=1

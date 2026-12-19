@@ -20,7 +20,7 @@ Envia uma foto com legenda, ou só texto, para uma lista de clientes **que autor
   - telefone inválido ou repetido;
   - número que não tem WhatsApp.
 - Registra cada envio em `envios.csv`. Se você rodar de novo, ele **não repete** para quem já recebeu e tenta de novo só os que deram erro antes do envio.
-- Quando o envio **pode** ter saído (o servidor demorou mais de 30 s, devolveu erro 5xx ou uma resposta estranha), marca o contato como `incerto` e não reenvia, para a pessoa não receber duas vezes. Confira no WhatsApp.
+- Quando o envio **pode** ter saído (o servidor demorou mais de 30 s, devolveu erro 5xx ou uma resposta estranha, ou a conexão caiu no meio do envio), marca o contato como `incerto` e não reenvia, para a pessoa não receber duas vezes. Confira no WhatsApp.
 - Termina toda mensagem com "Responda SAIR para não receber mais", a não ser que o seu texto já fale em SAIR.
 - **Por padrão só simula.** Para enviar de verdade, acrescente `--enviar`.
 
@@ -35,14 +35,17 @@ Siga o README do OpenWA, que usa Docker. Em resumo:
 ## 2. Preparar os arquivos
 Dentro desta pasta:
 - **`contatos.csv`:** copie de `contatos.exemplo.csv`. As colunas são `telefone,nome,consentimento`.
-  - Em `consentimento`, anote quando e onde a pessoa autorizou, por exemplo `2026-10-01 balcão`. Quem fica com essa coluna vazia, ou com `não`, `nao` ou `0`, não recebe.
+  - Em `consentimento`, anote quando e onde a pessoa autorizou, por exemplo `2026-10-01 balcão`. Quem fica com essa coluna vazia ou com só um traço não recebe. Também não recebe quem tem nela, como 1ª palavra, `não`, `nao`, `n`, `0`, `sem`, `pendente`, `aguardando`, `negou`, `recusou`, `nunca`, `nenhum`, `cancelou`, `revogou` ou `desistiu`. Por exemplo, `sem consentimento` ou `não autorizou`.
   - O telefone pode ter DDD, parênteses, traço ou +55.
   - O arquivo pode ser salvo pelo Excel, com `;` ou com `,`, em UTF-8 ou no formato antigo do Excel.
   - Os números são comparados com e sem o nono dígito: `11 8765-4321` e `11 98765-4321` contam como a mesma pessoa.
 - **`campanha.json`:** copie de `campanha.exemplo.json`.
   - `texto`: o texto da mensagem. Use `{{nome}}` para colocar o nome da pessoa.
   - `imagem`: o arquivo da foto, na mesma pasta. Ou então `imagem_url`, um link público para a foto. Não use os dois. Sem nenhum dos dois, vai só texto.
-- **`descadastro.csv`**: um telefone por linha, com quem respondeu SAIR. Atualize antes de cada rodada. Se o arquivo não existir, o script avisa.
+- **`descadastro.csv`**: quem respondeu SAIR, um por linha. Atualize antes de cada rodada.
+  - O telefone pode estar em qualquer coluna (`nome,telefone` serve). Todo campo da linha que parece telefone é bloqueado. Cabeçalho e linha vazia são ignorados.
+  - Se uma linha tem números, mas nenhum telefone válido (`98765-43`), a simulação avisa e o `--enviar` para, mostrando o número da linha.
+  - Sem o arquivo, a simulação avisa e o `--enviar` para: um erro no caminho mandaria para quem pediu para sair. Na 1ª campanha, antes de alguém pedir, crie o arquivo vazio ou use `--sem-descadastro`.
 - **`envios.csv`**: é o registro, e o próprio script o cria. **Não salve este arquivo pelo Excel.** Se as colunas mudarem, o script para em vez de arriscar reenviar.
 
 Os arquivos de contatos, de registro, de descadastro e as fotos ficam **fora do Git** (veja o `.gitignore`), porque são dado pessoal (LGPD).
@@ -86,7 +89,8 @@ python3 disparo.py --enviar
 No dia seguinte, rode o mesmo comando para continuar de onde parou. Opções úteis:
 - `--limite-dia 80` aumenta o limite diário;
 - `--intervalo 30-90` muda a espera entre envios;
-- `--url http://192.168.0.10:2785` aponta para outro endereço do servidor.
+- `--url http://192.168.0.10:2785` aponta para outro endereço do servidor;
+- `--sem-descadastro` envia sem o `descadastro.csv` (só na 1ª campanha).
 
 **Pelo celular (Termux):** com o PC e o celular na mesma rede Wi-Fi, instale o Python uma vez:
 
