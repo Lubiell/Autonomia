@@ -10,6 +10,7 @@ import base64
 import csv
 import io
 import datetime as dt
+import http.client
 import json
 import math
 import mimetypes
@@ -19,6 +20,7 @@ import re
 import socket
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -32,7 +34,17 @@ STATUS_FINAIS = {"enviado", "nao_existe", "incerto"}
 CONTA_NO_LIMITE = {"enviado", "incerto"}
 CAMPOS_LOG = ["telefone", "status", "horario", "detalhe"]
 MAX_FALHAS_SEGUIDAS = 3
-NEGATIVOS = {"nao", "não", "n", "0", "false", "no", "recusou"}
+# Só como 1ª palavra: "no" e "0" aparecem em consentimento válido ("sim, no balcão").
+NEGATIVOS_INICIO = {"n", "0", "false", "no"}
+# Em qualquer posição e forma, sem acento: "ainda não", "recusado", "em análise". Na dúvida, não envia.
+# "ao" antes é ocasião, não pendência: "ao sair da loja", "ao confirmar o pedido".
+NEGATIVOS = re.compile(r"\b(?:nao|sem|nunca|jamais|nenhuma?|recus\w*|neg(?:a|ou|ad[oa]|ativ[oa])|cancel\w*|revog\w*|"
+                       r"desist\w*|descadastr\w*|desautoriz\w*|retir(?:ou|ad[oa]|ar)|remov\w*|suspen\w*|bloque\w*|"
+                       r"opt\W?out|saiu|parar|penden\w*|aguard\w*|esperando|em espera|analise|talvez|falta\w*|"
+                       r"(?<!ao )(?:sair|confirmar|verificar))\b")
+CPF = re.compile(r"\d{3}\.\d{3}\.\d{3}-\d{2}")
+# Conexão cortada depois do pedido: o servidor pode ter recebido e enviado (Aborted é o Reset no Windows).
+CORTADA = (ConnectionResetError, ConnectionAbortedError, BrokenPipeError, http.client.HTTPException)
 esperar = time.sleep  # trocado nos testes
 
 
@@ -68,7 +80,11 @@ class ClienteOpenWA:
             motivo = getattr(e, "reason", e)
             if isinstance(motivo, (TimeoutError, socket.timeout)) or isinstance(e, (TimeoutError, socket.timeout)):
                 raise ErroOpenWA(f"sem resposta do OpenWA em {self.timeout}s", incerto=True) from None
+            if isinstance(motivo, CORTADA) or isinstance(e, CORTADA):
+                raise ErroOpenWA(f"conexão com o OpenWA caiu no meio do pedido ({motivo})", incerto=True) from None
             raise ErroOpenWA(f"sem conexão com o OpenWA ({motivo}); o servidor está ligado?") from None
+        except http.client.HTTPException as e:
+            raise ErroOpenWA(f"conexão com o OpenWA caiu no meio do pedido ({e!r})", incerto=True) from None
         try:
             dados = json.loads(bruto) if bruto else {}
         except ValueError:
@@ -170,15 +186,33 @@ def ler_csv(caminho):
 
 
 def carregar_descadastro(caminho):
-    """Devolve as chaves dos números que pediram para sair, ou None se o arquivo não existe."""
+    """Devolve (chaves dos números que pediram para sair, números das linhas sem telefone válido).
+
+    Todo campo que vira telefone, em qualquer coluna, entra (um CPF antes do telefone não esconde
+    o telefone: só bloqueia um número a mais). Se só o CPF sobra, o telefone da linha está incompleto
+    e ela é acusada. Linha sem dígito (cabeçalho, linha vazia) é ignorada. Arquivo ausente devolve (None, []).
+    """
     if not caminho or not os.path.exists(caminho):
-        return None
-    saida = set()
-    for linha in ler_texto(caminho).splitlines():
-        n = normalizar(linha.replace(";", ",").split(",")[0])
-        if n:
-            saida.add(chave(n))
-    return saida
+        return None, []
+    saida, nao_lidas = set(), []
+    for n, linha in enumerate(ler_texto(caminho).splitlines(), start=1):
+        if not any(c.isdigit() for c in linha):
+            continue
+        numeros = [(t, campo) for campo in re.split(r"[;,\t]", linha) if (t := normalizar(campo))]
+        saida.update(chave(t) for t, _ in numeros)
+        # 55 + DDD + número: com 11 dígitos, celular tem o 9 depois do DDD; sem ele, é um CPF.
+        if not any((len(t) == 12 or t[4] == "9") and not CPF.search(campo) for t, campo in numeros):
+            nao_lidas.append(n)
+    return saida, nao_lidas
+
+
+def recusou(consentimento):
+    """Sem consentimento: campo vazio, sem palavra, ou com recusa ou pendência em qualquer posição."""
+    # NFD sem os acentos: "não" do Windows e do Mac/iPhone (til separado da letra) viram "nao".
+    texto = unicodedata.normalize("NFD", consentimento or "").lower()
+    texto = "".join(c for c in texto if not unicodedata.combining(c))
+    palavras = re.findall(r"\w+", texto)
+    return not palavras or palavras[0] in NEGATIVOS_INICIO or bool(NEGATIVOS.search(texto))
 
 
 def carregar_log(caminho):
@@ -256,8 +290,7 @@ def disparar(contatos, modelo, imagem, cliente, registro, descadastro, finais, e
             marcar("repetido")
             continue
         vistos.add(k)
-        consentimento = c.get("consentimento", "")
-        if not consentimento or consentimento.strip().lower() in NEGATIVOS:
+        if recusou(c.get("consentimento", "")):
             marcar("sem_consentimento")
             saida(f"pulado (sem consentimento): {numero}")
             continue
@@ -322,6 +355,8 @@ def main(argv=None):
     p.add_argument("--intervalo", type=faixa, default=(20.0, 60.0), help="espera entre envios, MIN-MAX s")
     p.add_argument("--enviar", action="store_true", help="envia de verdade (sem isto, só simula)")
     p.add_argument("--teste", metavar="NUMERO", help="manda só para este número e sai")
+    p.add_argument("--sem-descadastro", action="store_true",
+                   help="permite --enviar sem o arquivo de descadastro (1ª campanha, ninguém pediu para sair)")
     a = p.parse_args(argv)
     if a.limite_dia < 1:
         p.error("--limite-dia precisa ser 1 ou mais")
@@ -348,10 +383,19 @@ def main(argv=None):
     if contatos and "telefone" not in contatos[0]:
         raise SystemExit("contatos: falta a coluna 'telefone' (colunas: telefone,nome,consentimento)")
     finais, hoje = carregar_log(a.log)
-    descadastro = carregar_descadastro(a.descadastro)
+    descadastro, nao_lidas = carregar_descadastro(a.descadastro)
     if descadastro is None:
+        if a.enviar and not a.sem_descadastro:
+            raise SystemExit(f"{a.descadastro} não encontrado: nada foi enviado. Confira o caminho, crie o "
+                             "arquivo (pode ser vazio) ou, se ninguém pediu para sair ainda, use --sem-descadastro.")
         print(f"AVISO: {a.descadastro} não encontrado; ninguém está marcado como descadastrado.")
         descadastro = set()
+    if nao_lidas:
+        linhas = ", ".join(map(str, nao_lidas[:10])) + (" ..." if len(nao_lidas) > 10 else "")
+        msg = f"{a.descadastro}: {len(nao_lidas)} linha(s) sem telefone válido (linha {linhas})"
+        if a.enviar:
+            raise SystemExit(msg + ". Nada foi enviado: corrija essas linhas antes de --enviar.")
+        print("AVISO: " + msg + "; com --enviar, o disparo para.")
     registro = Registro(a.log) if a.enviar else (lambda *x, **k: None)
     if not a.enviar:
         print("SIMULAÇÃO: nada será enviado. Para enviar de verdade, acrescente --enviar.")
