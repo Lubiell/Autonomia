@@ -213,6 +213,9 @@ Não vêm instalados; avalie com a skill `discover-resources`.
 - `code-review` e `feature-dev` repetem o `reviewer` e o `architect`/`developer`; não instale junto.
 - Referências: [anthropics/skills](https://github.com/anthropics/skills) (formato de skills), [obra/superpowers](https://github.com/obra/superpowers) (TDD e depuração, de onde vieram os passos do `tester` e do `debugger`), os livros *Debugging* (Agans), *The Pragmatic Programmer* (Hunt e Thomas), *Refactoring* (Fowler), *A Philosophy of Software Design* (Ousterhout) e *Working Effectively with Legacy Code* (Feathers) (checklists do `debugger`, `reviewer`, `architect` e `/refatorar`), [karanb192/claude-code-hooks](https://github.com/karanb192/claude-code-hooks) e [disler/claude-code-damage-control](https://github.com/disler/claude-code-damage-control) (hooks de segurança).
 
+## Revisão automática mensal
+Todo dia 1, uma tarefa agendada na sua conta do Claude revisa até 3 repositórios que tiveram push no último mês. Ela usa o `/ceo` no modo rápido, corrige só os erros confirmados por teste e abre um PR em cada repositório para você revisar e fazer o merge. Melhorias e tarefas de risco vão só para o relatório, que chega como notificação no celular. As regras ficam em `docs/revisao-automatica.md`: mudou o arquivo no `main`, a próxima rodada já segue. Cada rodada gasta a cota do seu plano. Para pausar, use as tarefas agendadas em claude.ai/code.
+
 ## Backup no Google Drive
 O workflow `.github/workflows/backup-drive.yml` (com `.github/scripts/backup-drive.sh`) faz backup de **todos os seus repositórios**, cada um na própria pasta `Backups-GitHub/<repositório>/` do Drive:
 - `<repositório>.zip`: o código da branch principal, abre em qualquer lugar;
