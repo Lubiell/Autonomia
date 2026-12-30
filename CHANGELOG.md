@@ -3,6 +3,7 @@
 O que mudou no Autonomia, por data. Para atualizar uma instalação, rode o instalador de novo (`install.sh` ou `install.ps1`). O motivo de cada adoção ou recusa está em `.claude/skills/discover-resources/decisoes.md`.
 
 ## 2026-12-30
+- `AGENTS.md` novo: diz ao Codex, do ChatGPT, o que cobrar na revisão dos PRs deste repositório (proteção de comandos, consentimento no WhatsApp e dado pessoal em repositório público).
 - `CLAUDE.md`: antes do push, rodar localmente os mesmos lints e testes do CI do projeto. O PR #82 quebrou o CI por um aviso do `shellcheck` que dava para pegar antes.
 - Revisão automática mensal (`docs/revisao-automatica.md`): tarefa agendada que revisa até 3 repositórios ativos por mês com o `/ceo` rápido, corrige os erros confirmados por teste e abre PR para o dono fazer o merge.
 
