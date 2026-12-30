@@ -6,16 +6,16 @@ O que mudou no Autonomia, por data. Para atualizar uma instalação, rode o inst
 Descadastro e consentimento no `disparo-whatsapp` (spec em `docs/specs/2026-12-17-descadastro-disparo.md`):
 - `descadastro.csv` é lido em todas as colunas (antes, só a 1ª: com cabeçalho `nome,telefone`, ninguém era bloqueado). Linha com números e sem telefone válido para o `--enviar`.
 - `--enviar` sem o `descadastro.csv` para; a flag nova `--sem-descadastro` libera, para a 1ª campanha. **Quem rodava sem o arquivo** precisa criá-lo vazio ou usar a flag.
-- Consentimento vale pela 1ª palavra: `sem consentimento`, `pendente`, `aguardando`, `negou`, `revogou`, `cancelou`, `nunca` e campo só com traço não recebem mais. `não` digitado no Mac/iPhone (til separado da letra) também conta.
+- Consentimento com recusa ou pendência em qualquer posição não recebe mais: `sem consentimento`, `ainda não`, `recusado`, `negou`, `revogado`, `depois cancelou`, `descadastrado`, `pendente`, `em análise` e campo só com traço. `não` digitado no Mac/iPhone (til separado da letra) também conta.
 - Conexão que cai no meio do envio vira `incerto` (não reenvia) em vez de `erro`, e resposta HTTP cortada não derruba mais o script com traceback.
 
-Endurecimento do `guard.sh` e do `settings.json` (achados da revisão de segurança, com 100 casos novos em `tests/guard.test.sh`):
+Endurecimento do `guard.sh` e do `settings.json` (achados da revisão de segurança, com os casos novos em `tests/guard.test.sh`):
 - `guard.sh` bloqueia também:
   - `git push` que apaga no remoto (`--delete`, `-d`, `origin :main`, `--mirror`, `--prune`);
   - download executado por outro caminho (`| /bin/bash`, `| env bash`, `| tee f | sh`, `| python3`, `base64 -d | sh`);
-  - escrita na configuração depois de `cd .claude`;
+  - escrita na configuração depois de `cd .claude`, inclusive aos poucos (`cd .claude && cd hooks`) ou já dentro da pasta desde o comando anterior;
   - `git config core.hooksPath /dev/null`;
-  - `git clone -c`/`--upload-pack`;
+  - `git clone -c`/`--upload-pack`, também colado ou abreviado (`-ccore.x=y`, `--conf`);
   - `gh release delete`, `gh api -X DELETE` e `terraform destroy`;
   - `mkfs` e `dd of=/dev/…`;
   - keystore (`.jks`) no commit.

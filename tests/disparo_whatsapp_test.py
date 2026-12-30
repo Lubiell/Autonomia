@@ -350,6 +350,26 @@ class TestDisparo(Base):
         self.rodar("--enviar")
         self.assertEqual([c["chatId"] for _, _, c in self.envios()], ["5511922223333@c.us"])
 
+    def test_consentimento_recusado_em_qualquer_forma_ou_posicao(self):
+        for texto in ["recusado", "Recusada em 10/12", "negado", "cancelado", "revogado", "ainda não",
+                      "cliente não autorizou", "em análise", "descadastrado", "2026-10-01 balcão, depois cancelou",
+                      "a confirmar", "PENDENTE", "aguarda resposta", "pediu para sair", "n/a", "SAIR",
+                      "opt-out", "optout", "desautorizou", "retirou o consentimento"]:
+            self.assertTrue(disparo.recusou(texto), texto)
+        # O formato do README (quando e onde autorizou) continua valendo.
+        for texto in ["sim", "2026-10-01 balcão", "balcão", "sim, no balcão", "01/10/2026 WhatsApp",
+                      "autorizou na loja", "confirmou por telefone", "sim, negociação da loja", "opt-in no site",
+                      "2026-10-01 sala de espera", "2026-10-01 ao sair da loja", "sim, ao confirmar o pedido"]:
+            self.assertFalse(disparo.recusou(texto), texto)
+
+    def test_descadastro_com_telefone_incompleto_e_cpf_acusa_a_linha(self):
+        self.contatos([["11911112222", "Cris", "sim"]])
+        for cpf in ("123.456.789-09", "129.456.789-09", "12345678909"):  # 3º dígito 9 parece celular
+            self.descadastro(f"telefone;cpf\n98765-4321;{cpf}\n")
+            with self.assertRaisesRegex(SystemExit, r"linha 2\)", msg=cpf):
+                self.rodar("--enviar")
+        self.assertEqual(FalsoOpenWA.pedidos, [])
+
     def test_conexao_cortada_no_envio_vira_incerto_e_nao_reenvia(self):
         FalsoOpenWA.cortar_envio = True
         self.contatos([["11987654321", "Ana", "sim"]])

@@ -41,6 +41,8 @@ block() {
 # como valor de git commit -m ou gh pr/issue --body. $(cat, <(cat ou crase em qualquer outro lugar
 # executariam o corpo, e por isso ficam. E só quando nada no comando executa código lido de texto
 # (sh, bash, eval, source, ., python, node...), senão o texto viraria comando.
+# "cat" sozinho só vale fora de bloco: depois de "$(", {, crase, do ou then em linha anterior, a saída
+# dele pode ser executada ou ir para um banco (done | psql).
 dcmd="$cmd"
 # Sem awk (ou com falha dele), fica o comando inteiro: nunca analisar um texto vazio no lugar.
 case "$cmd" in
@@ -53,13 +55,14 @@ case "$cmd" in
         if (match($0, /<<-?[ \t]*["\047][A-Za-z_][A-Za-z0-9_]*["\047][ \t]*$/)) {
           pre = substr($0, 1, RSTART - 1)
           d = substr($0, RSTART); gsub(/^<<-?[ \t]*["\047]|["\047][ \t]*$/, "", d)
-          if (pre ~ /(^|[;&|][ \t]*)cat[ \t]*$/ ||
+          if ((!aberto && pre !~ /[({`]/ && pre ~ /(^|[;&|][ \t]*)cat[ \t]*$/) ||
               pre ~ /(^|[;&|][ \t]*)git[ \t][^|;&()`]*commit[ \t][^|;&()`]*-F[ \t]*-[ \t]*$/ ||
               pre ~ /(^|[;&|][ \t]*)git[ \t][^|;&()`]*commit[ \t][^|;&()`]*(-m|--message)[ \t=]*"\$\(cat[ \t]*$/ ||
               pre ~ /(^|[;&|][ \t]*)gh[ \t]+(pr|issue)[ \t][^|;&()`]*(-b|--body)[ \t=]*"\$\(cat[ \t]*$/) {
             delim = d; skip = 1
           }
         }
+        if ($0 ~ /[(){`]|(^|[ \t;])(do|then|else)([ \t;]|$)/) aberto = 1
       }')"
     if [ -n "$stripped" ] && ! printf '%s' "$stripped" | grep -Eiq '(^|[^a-z0-9_.-])(sh|bash|zsh|dash|ksh|eval|exec|source|python[0-9.]*|node|perl|ruby|php|lua|tclsh|pwsh|powershell|busybox|g?awk|make|xargs|iex|invoke-expression)([^a-z0-9_-]|$)|(^|[;&|{(][[:space:]]*)\.[[:space:]]'; then
       dcmd="$stripped"
@@ -77,11 +80,17 @@ done
 
 # Baixar e executar direto (curl ... | sh).
 dl='(curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod|base64[[:space:]]+(-d|-D|--decode))'
-# Depois do pipe: sudo/env opcionais e caminho opcional (/bin/bash); pipes intermediários (| tee f | sh) contam.
+# Até o 1º pipe vale qualquer texto (a URL pode ter & ou ;); pipes intermediários (| tee f | sh) contam.
+# "||" não é pipe (vira \001, que a busca só atravessa dentro de (...) ou {...}); "|&" é; 2>&1 sai,
+# para o & não parecer separador.
+nop=$'\001'
+dlcmd="$(printf '%s' "$dcmd" | sed -E "s/\\|\\|/$nop/g; s/\\|&/|/g; s/[0-9]*>&[0-9-]+//g; s/&>/>/g")"
+meio="(\\|[^;&|$nop]*)*\\|[[:space:]]*"
+# Depois do pipe: sudo/env opcionais e caminho opcional (/bin/bash).
 pre='(sudo([[:space:]]+-[^[:space:]]+)*[[:space:]]+)?(env([[:space:]]+(-[^[:space:]]+|[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*))*[[:space:]]+)?([^[:space:]|;&]*/)?'
 # Interpretador sem script (ou com "-") executa o que chega pela entrada; "python3 -c ..." não.
 interp='(python[0-9.]*|perl|ruby|node)([[:space:]]+-)?[[:space:]]*($|[;&|)])'
-if printf '%s' "$dcmd" | grep -Eiq "${dl}[^;&]*\\|[[:space:]]*${pre}((ba|z|da|k)?sh([[:space:]]|\$)|${interp})|${dl}[^;&]*\\|[[:space:]]*(iex|invoke-expression)|(ba|z|da|k)?sh[[:space:]]+(-c[[:space:]]+)?[\"']?(\\\$\\(|<\\()[[:space:]]*${dl}"; then
+if printf '%s' "$dlcmd" | grep -Eiq "${dl}([^|$nop]*|[^|]*[)}][[:space:]]*)${meio}(${pre}(ba|z|da|k)?sh([[:space:];&]|\$)|iex|invoke-expression)|${dl}([^|;&$nop]|&[^&])*${meio}${pre}${interp}|(ba|z|da|k)?sh[[:space:]]+(-c[[:space:]]+)?[\"']?(\\\$\\(|<\\()[[:space:]]*${dl}"; then
   block "download executado direto no shell (curl | sh)"
 fi
 
@@ -145,17 +154,31 @@ fi
 
 # Escrita pelo shell em .claude/settings* ou .claude/hooks (Edit/Write já são protegidos pelo Claude Code).
 # Aqui "$" não separa trechos, para "$HOME/.claude/settings.json" ficar junto do ">" ou do comando.
-# Depois de "cd .claude/hooks" qualquer escrita conta; depois de "cd .claude", a que cita settings ou hooks.
-cfgdir=""
-wr='(^|[[:space:]])>>?[[:space:]]*[^[:space:]/&]|(^|[[:space:]/])(sed|perl)([[:space:]].*)?[[:space:]](-[a-z]*i|--in-place)|(^|[[:space:]/])(tee|rm|mv|ln|truncate|chmod|dd|set-content|add-content|out-file|new-item|remove-item|move-item)([[:space:]]|$)'
+# Dentro de .claude/hooks qualquer escrita conta; dentro de .claude, a que cita settings ou hooks.
+# A pasta começa no cwd da sessão (o cd de um comando vale no seguinte) e acompanha cada cd ("cd hooks", "cd ..").
+cfgpath="" cfgdir=""
+cfg_cd() {
+  local t="$1" p out=""
+  case "$t" in /* | "~"* | [a-z]:* | '$'*) ;; *) t="$cfgpath/$t" ;; esac
+  while IFS= read -r p; do
+    case "$p" in "" | .) ;; ..) out="${out%/*}" ;; *) out="$out/$p" ;; esac
+  done <<<"$(printf '%s' "$t" | tr '/' '\n')"
+  cfgpath="$out"
+  case "$cfgpath/" in
+    *.claude/hooks/* | *.claudehooks/) cfgdir=hooks ;;
+    *.claude/) cfgdir=claude ;;
+    *) cfgdir="" ;;
+  esac
+}
+cwd0="/$(extract cwd | tr '\\' '/' | tr '[:upper:]' '[:lower:]')"
+cfg_cd "$cwd0"
+wr='>>?[[:space:]]*[^[:space:]/&]|(^|[[:space:]/])(sed|perl)([[:space:]].*)?[[:space:]](-[a-z]*i|--in-place)|(^|[[:space:]/])(tee|rm|mv|ln|truncate|chmod|dd|set-content|add-content|out-file|new-item|remove-item|move-item)([[:space:]]|$)'
 while IFS= read -r seg; do
   read -ra w <<<"$seg"
   if [ "${w[0]}" = cd ] || [ "${w[0]}" = pushd ] || [ "${w[0]}" = set-location ]; then
-    case "${w[1]%/}" in
-      *.claude/hooks) cfgdir=hooks ;;
-      *.claude) cfgdir=claude ;;
-      *) cfgdir="" ;;
-    esac
+    dst=""
+    for t in "${w[@]:1}"; do case "$t" in -?*) ;; *) dst="$t"; break ;; esac; done
+    case "$dst" in "" | -) cfg_cd "$cwd0" ;; *) cfg_cd "$dst" ;; esac
     continue
   fi
   if [ -n "$cfgdir" ]; then
@@ -192,7 +215,7 @@ while IFS= read -r seg; do
         ;;
     esac
   done
-done <<<"$(printf '%s\n' "$scmd" | sed 's/\\n/\
+done <<<"$(printf '%s\n' "$scmd" | sed -e 's/>|/>/g' -e 's/\\n/\
 /g' | tr ';|&()`' '\n\n\n\n\n\n' | tr -d "\"'\\\\" | tr '[:upper:]' '[:lower:]')"
 
 # Modo somente leitura: nenhum comando que grave arquivo ou mude o Git. É melhor esforço, não sandbox:
@@ -393,10 +416,10 @@ while IFS= read -r seg && IFS= read -r oseg <&3; do
             ;;
           clone)
             # -c/--config no clone vale já no clone: core.sshCommand ou core.fsmonitor executam comando.
+            # Colado (-ccore.x=y), agrupado (-qc) e abreviado (--conf) o Git também aceita.
+            clone_re='^(-[lsnqv46]*[cu]|--co|--u|--te)'
             for t in "${rest[@]}"; do
-              case "$t" in
-                -c | --config | --config=* | -u | --upload-pack* | --template*) block "git clone com configuração ou programa externo ($t)" ;;
-              esac
+              [[ "$t" =~ $clone_re ]] && block "git clone com configuração ou programa externo ($t)"
             done
             ;;
           commit)

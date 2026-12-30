@@ -35,7 +35,7 @@ Siga o README do OpenWA, que usa Docker. Em resumo:
 ## 2. Preparar os arquivos
 Dentro desta pasta:
 - **`contatos.csv`:** copie de `contatos.exemplo.csv`. As colunas são `telefone,nome,consentimento`.
-  - Em `consentimento`, anote quando e onde a pessoa autorizou, por exemplo `2026-10-01 balcão`. Quem fica com essa coluna vazia ou com só um traço não recebe. Também não recebe quem tem nela, como 1ª palavra, `não`, `nao`, `n`, `0`, `sem`, `pendente`, `aguardando`, `negou`, `recusou`, `nunca`, `nenhum`, `cancelou`, `revogou` ou `desistiu`. Por exemplo, `sem consentimento` ou `não autorizou`.
+  - Em `consentimento`, anote quando e onde a pessoa autorizou, por exemplo `2026-10-01 balcão`. Quem fica com essa coluna vazia ou com só um traço não recebe. Também não recebe quem tem nela, em qualquer posição, palavra de recusa ou de pendência: `não`, `sem`, `nunca`, `recusado`, `negou`, `cancelou`, `revogado`, `desistiu`, `descadastrado`, `sair`, `pendente`, `aguardando`, `em análise`, `a confirmar` e parecidas. Por exemplo, `ainda não autorizou` ou `2026-10-01 balcão, depois cancelou`. A lista não cobre toda forma de dizer não: na dúvida, deixe vazio.
   - O telefone pode ter DDD, parênteses, traço ou +55.
   - O arquivo pode ser salvo pelo Excel, com `;` ou com `,`, em UTF-8 ou no formato antigo do Excel.
   - Os números são comparados com e sem o nono dígito: `11 8765-4321` e `11 98765-4321` contam como a mesma pessoa.
@@ -44,7 +44,7 @@ Dentro desta pasta:
   - `imagem`: o arquivo da foto, na mesma pasta. Ou então `imagem_url`, um link público para a foto. Não use os dois. Sem nenhum dos dois, vai só texto.
 - **`descadastro.csv`**: quem respondeu SAIR, um por linha. Atualize antes de cada rodada.
   - O telefone pode estar em qualquer coluna (`nome,telefone` serve). Todo campo da linha que parece telefone é bloqueado. Cabeçalho e linha vazia são ignorados.
-  - Se uma linha tem números, mas nenhum telefone válido (`98765-43`), a simulação avisa e o `--enviar` para, mostrando o número da linha.
+  - Se uma linha tem números, mas nenhum telefone válido (`98765-43`, ou um telefone sem DDD ao lado de um CPF), a simulação avisa e o `--enviar` para, mostrando o número da linha.
   - Sem o arquivo, a simulação avisa e o `--enviar` para: um erro no caminho mandaria para quem pediu para sair. Na 1ª campanha, antes de alguém pedir, crie o arquivo vazio ou use `--sem-descadastro`.
 - **`envios.csv`**: é o registro, e o próprio script o cria. **Não salve este arquivo pelo Excel.** Se as colunas mudarem, o script para em vez de arriscar reenviar.
 

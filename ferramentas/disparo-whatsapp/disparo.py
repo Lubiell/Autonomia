@@ -34,9 +34,15 @@ STATUS_FINAIS = {"enviado", "nao_existe", "incerto"}
 CONTA_NO_LIMITE = {"enviado", "incerto"}
 CAMPOS_LOG = ["telefone", "status", "horario", "detalhe"]
 MAX_FALHAS_SEGUIDAS = 3
-# Vale a 1ª palavra do campo: "sem consentimento", "não autorizou" e "pendente" não recebem.
-NEGATIVOS = {"nao", "não", "n", "0", "false", "no", "recusou", "negou", "sem", "pendente", "aguardando",
-             "nunca", "nenhum", "cancelou", "revogou", "desistiu"}
+# Só como 1ª palavra: "no" e "0" aparecem em consentimento válido ("sim, no balcão").
+NEGATIVOS_INICIO = {"n", "0", "false", "no"}
+# Em qualquer posição e forma, sem acento: "ainda não", "recusado", "em análise". Na dúvida, não envia.
+# "ao" antes é ocasião, não pendência: "ao sair da loja", "ao confirmar o pedido".
+NEGATIVOS = re.compile(r"\b(?:nao|sem|nunca|jamais|nenhuma?|recus\w*|neg(?:a|ou|ad[oa]|ativ[oa])|cancel\w*|revog\w*|"
+                       r"desist\w*|descadastr\w*|desautoriz\w*|retir(?:ou|ad[oa]|ar)|remov\w*|suspen\w*|bloque\w*|"
+                       r"opt\W?out|saiu|parar|penden\w*|aguard\w*|esperando|em espera|analise|talvez|falta\w*|"
+                       r"(?<!ao )(?:sair|confirmar|verificar))\b")
+CPF = re.compile(r"\d{3}\.\d{3}\.\d{3}-\d{2}")
 # Conexão cortada depois do pedido: o servidor pode ter recebido e enviado (Aborted é o Reset no Windows).
 CORTADA = (ConnectionResetError, ConnectionAbortedError, BrokenPipeError, http.client.HTTPException)
 esperar = time.sleep  # trocado nos testes
@@ -183,8 +189,8 @@ def carregar_descadastro(caminho):
     """Devolve (chaves dos números que pediram para sair, números das linhas sem telefone válido).
 
     Todo campo que vira telefone, em qualquer coluna, entra (um CPF antes do telefone não esconde
-    o telefone: só bloqueia um número a mais). Linha sem dígito
-    (cabeçalho, linha vazia) é ignorada. Arquivo ausente devolve (None, []).
+    o telefone: só bloqueia um número a mais). Se só o CPF sobra, o telefone da linha está incompleto
+    e ela é acusada. Linha sem dígito (cabeçalho, linha vazia) é ignorada. Arquivo ausente devolve (None, []).
     """
     if not caminho or not os.path.exists(caminho):
         return None, []
@@ -192,18 +198,21 @@ def carregar_descadastro(caminho):
     for n, linha in enumerate(ler_texto(caminho).splitlines(), start=1):
         if not any(c.isdigit() for c in linha):
             continue
-        numeros = [n for n in map(normalizar, re.split(r"[;,\t]", linha)) if n]
-        saida.update(map(chave, numeros))
-        if not numeros:
+        numeros = [(t, campo) for campo in re.split(r"[;,\t]", linha) if (t := normalizar(campo))]
+        saida.update(chave(t) for t, _ in numeros)
+        # 55 + DDD + número: com 11 dígitos, celular tem o 9 depois do DDD; sem ele, é um CPF.
+        if not any((len(t) == 12 or t[4] == "9") and not CPF.search(campo) for t, campo in numeros):
             nao_lidas.append(n)
     return saida, nao_lidas
 
 
 def recusou(consentimento):
-    """Sem consentimento: campo vazio, sem palavra, ou 1ª palavra em NEGATIVOS."""
-    # NFC: texto vindo de Mac/iPhone pode ter o til separado da letra ("na" + "~" + "o").
-    palavras = re.findall(r"\w+", unicodedata.normalize("NFC", consentimento or "").lower())
-    return not palavras or palavras[0] in NEGATIVOS
+    """Sem consentimento: campo vazio, sem palavra, ou com recusa ou pendência em qualquer posição."""
+    # NFD sem os acentos: "não" do Windows e do Mac/iPhone (til separado da letra) viram "nao".
+    texto = unicodedata.normalize("NFD", consentimento or "").lower()
+    texto = "".join(c for c in texto if not unicodedata.combining(c))
+    palavras = re.findall(r"\w+", texto)
+    return not palavras or palavras[0] in NEGATIVOS_INICIO or bool(NEGATIVOS.search(texto))
 
 
 def carregar_log(caminho):
